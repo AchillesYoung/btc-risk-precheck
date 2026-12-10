@@ -6,8 +6,9 @@ Cloudflare Pages 与 GitHub Pages 都要求「发布目录根部有 index.html�
 所以由本脚本挑选需要上线的文件，汇总到 site/。
 
 用法:
-    python3 scripts/build_site.py          # 生成 site/
-    python3 scripts/build_site.py --serve  # 生成后起本地静态服务器预览
+    python3 scripts/build_site.py           # 生成 site/（Cloudflare 风格，链接无后缀）
+    python3 scripts/build_site.py --html-links  # 链接带 .html（GitHub Pages 风格）
+    python3 scripts/build_site.py --serve   # 生成后起本地静态服务器预览
 """
 
 from __future__ import annotations
@@ -21,6 +22,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
+
+# Cloudflare Pages 会把 /foo 重定向到 /foo.html，入口页链接写无后缀更顺；
+# GitHub Pages 没有这层 pretty URL，链接必须带 .html。
+CLEAN_LINKS = ("risk-precheck-designs", "risk-precheck", "freqtrade-deep-dive")
 
 PAGES = (
     "index.html",
@@ -36,7 +41,7 @@ def human(size: float) -> str:
     return f"{size / 1024:.1f} KB" if size < 1024 * 1024 else f"{size / 1024 / 1024:.1f} MB"
 
 
-def build() -> int:
+def build(html_links: bool = False) -> int:
     # 只清空目录内容，保留 site/ 本身：否则正在运行的预览服务器 cwd 会指向已删除的 inode
     if os.path.isdir(SITE):
         for entry in os.listdir(SITE):
@@ -54,7 +59,16 @@ def build() -> int:
         if not os.path.isfile(src):
             missing.append(name)
             continue
-        shutil.copy2(src, os.path.join(SITE, name))
+        dst = os.path.join(SITE, name)
+        if html_links and name.endswith(".html"):
+            with open(src, encoding="utf-8") as fh:
+                data = fh.read()
+            for link in CLEAN_LINKS:
+                data = data.replace(f'href="{link}"', f'href="{link}.html"')
+            with open(dst, "w", encoding="utf-8") as fh:
+                fh.write(data)
+        else:
+            shutil.copy2(src, dst)
 
     for name in ASSET_DIRS:
         src = os.path.join(ROOT, name)
@@ -131,9 +145,14 @@ def main() -> int:
         default="127.0.0.1",
         help="监听地址；默认只允许本机，局域网设备访问用 0.0.0.0",
     )
+    parser.add_argument(
+        "--html-links",
+        action="store_true",
+        help="入口页链接带 .html 后缀（GitHub Pages 用；Cloudflare Pages 走无后缀）",
+    )
     args = parser.parse_args()
 
-    code = build()
+    code = build(html_links=args.html_links)
     if code != 0:
         return code
     if args.serve:

@@ -1,0 +1,55 @@
+name: 部署到 GitHub Pages
+
+# 备用访问入口：Cloudflare Pages 在境内访问存在明显抖动（实测同一资源 3 次请求有 2 次超时），
+# GitHub 走的是另一条线路，两者互为冗余。
+#
+# 生效前提：在仓库 Settings → Pages 里把 Build and deployment 的 Source 设为
+# GitHub Actions。本工作流推上去后不会自动部署，直到 Source 切换过来。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 组装站点
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 组装发布目录
+        # GitHub Pages 没有 pretty URL，入口页链接必须带 .html
+        run: python3 scripts/build_site.py --html-links
+
+      - name: 上传构建产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: 发布
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
