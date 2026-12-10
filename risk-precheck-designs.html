@@ -1,0 +1,1946 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下单风控预计算 · 三套设计方案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ================= 基础结构（三套方案共用） ================= */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{--c-entry:#7c7a72;--c-sl:#c97b3f;--c-tp:#2f6f5e;--c-liq:#b06367;--ok-fg:#ffffff;--chart-bg:#161b21;--chart-ink:#e8ecf1;--on-accent:#1a1208;
+  font-family:'Outfit',-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+.app{padding:22px 24px 40px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:18px}
+.brand h1{margin:0;font-weight:400;line-height:1.2}
+.brand p{margin:6px 0 0;max-width:620px}
+.switch{display:inline-flex}
+.switch button{font-family:inherit;cursor:pointer;border:0;background:transparent}
+.verdict{transition:all .2s}
+.verdict .t{font-weight:600}
+.verdict .d{margin-top:2px}
+.bignums{display:grid}
+.bn{min-width:0}
+.bn-l,.bn-s{display:block}
+.bn-v{display:block;white-space:nowrap}
+.controls{min-width:0}
+.group{margin-bottom:10px}
+.group-h{font-weight:600;margin:0 0 5px}
+.ctl{margin-bottom:8px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:3px}
+.ctl label .v{font-family:'JetBrains Mono',monospace;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;background:transparent;margin:0;cursor:pointer}
+input[type=range]:disabled{opacity:.35;cursor:not-allowed}
+input[type=range]::-webkit-slider-runnable-track{height:var(--track-h,4px);background:var(--track);border-radius:99px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb,14px);height:var(--thumb,14px);border-radius:50%;background:var(--accent);border:0;margin-top:calc((var(--track-h,4px) - var(--thumb,14px))/2)}
+input[type=range]::-moz-range-track{height:var(--track-h,4px);background:var(--track);border-radius:99px}
+input[type=range]::-moz-range-thumb{width:var(--thumb,14px);height:var(--thumb,14px);border-radius:50%;background:var(--accent);border:0}
+input[type=number],select{font-family:'JetBrains Mono',monospace;font-size:13px;width:100%;padding:6px 8px;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:var(--r,8px)}
+.seg{display:flex;overflow:hidden}
+.seg button{flex:1;font-family:inherit;cursor:pointer;border:0;background:transparent;color:inherit;padding:5px 0}
+.row2 .ctl{margin-bottom:0}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font-family:inherit;cursor:pointer;padding:6px 12px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:var(--r,8px);transition:all .18s}
+.btn:hover{transform:translateY(-1px)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* ---- 开仓价主滑块 ---- */
+.hero{--thumb:24px;--track-h:8px;margin-bottom:16px}
+.hero-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:2px}
+.hero-lab{font-weight:700;font-size:15px;letter-spacing:.01em}
+.hero-v{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:28px;line-height:1.05}
+.hero-unit{font-size:12px;opacity:.55}
+.hero-msg{margin-left:auto;font-size:12px;opacity:.7}
+.hero input[type=range]{height:34px;cursor:grab}
+.hero input[type=range]:active{cursor:grabbing}
+.hero input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--accent) calc(var(--thumb)/2 + (100% - var(--thumb)) * var(--p,0)),var(--track) 0)}
+.hero input[type=range]::-moz-range-track{background:linear-gradient(to right,var(--accent) calc(var(--thumb)/2 + (100% - var(--thumb)) * var(--p,0)),var(--track) 0)}
+.ticks{position:relative;height:30px;margin:0 calc(var(--thumb)/2);color:var(--ink)}
+.ticks i{position:absolute;top:0;width:1px;height:6px;background:currentColor;opacity:.3}
+.ticks i.maj{height:12px;opacity:.6}
+.ticks b{position:absolute;top:16px;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:500;opacity:.62;white-space:nowrap}
+.ticks b:first-of-type{transform:translateX(-25%)}
+.ticks b:last-of-type{transform:translateX(-75%)}
+.fold{margin-bottom:12px}
+.fold>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary .lab{white-space:nowrap;flex:0 0 auto}
+.fold>summary .hint{font-family:'JetBrains Mono',monospace;font-size:12px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.visuals{min-width:0}
+.vgrid{min-width:0;margin-top:10px}
+/* ---- 逐笔明细表 ---- */
+.tranches{min-width:0}
+.tr-wrap{margin-top:10px;overflow-x:auto}
+.tr-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.tr-table th{font-weight:600;text-align:right;padding:6px 8px;opacity:.62;white-space:nowrap}
+.tr-table th:first-child{text-align:left}
+.tr-table td{padding:5px 8px;text-align:right;border-top:1px solid var(--line);font-family:'JetBrains Mono',monospace;white-space:nowrap}
+.tr-table td:first-child{text-align:left;font-family:inherit;opacity:.7}
+.tr-table tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.tr-table input{width:100%;min-width:88px;font-family:'JetBrains Mono',monospace;font-size:12px;padding:4px 6px;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:var(--r,8px);text-align:right}
+.tr-table input[readonly]{border-color:transparent;background:transparent;padding-left:0;padding-right:0;color:inherit}
+.tr-note{margin:8px 0 0;opacity:.6}
+.card{min-width:0}
+.card h3{margin:0 0 8px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.meter{position:relative;height:10px;border-radius:99px;overflow:hidden;background:var(--track)}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.meter .cap{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.warn-list{margin:10px 0 0;padding:0;list-style:none}
+.warn-list li{padding:7px 10px;margin-bottom:6px;border-radius:var(--r,8px)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;margin:0}
+.kv dt{opacity:.7}
+.kv dd{margin:0}
+.kv dd .sub{opacity:.65;margin-left:6px}
+.notes p{margin:0 0 8px}
+.gauge{display:block;margin:0 auto}
+.gauge .g-bg{fill:none;stroke:var(--track)}
+.gauge .g-fg{fill:none;stroke-linecap:round;transition:stroke-dashoffset .3s}
+svg text{font-family:'Outfit',-apple-system,'PingFang SC',sans-serif}
+.hl{color:var(--ok)} .bad{color:var(--danger)} .wr{color:var(--warn)}
+
+/* ================= 方案 A · 交易台（深色终端） ================= */
+body[data-theme="A"]{
+  --bg:#0f1317; --panel:#161b21; --panel2:#1b2129; --line:#28313b; --field:#12171c;
+  --ink:#e8ecf1; --ink2:#aab4c0; --muted:#7f8a98;
+  --accent:#f2a65a; --track:#2a333d; --track-h:3px; --thumb:13px; --r:6px;
+  --ok:#5ecf9f; --warn:#f2a65a; --danger:#ef6b73;
+  background:var(--bg); color:var(--ink);
+}
+body[data-theme="A"] .app{max-width:1660px;margin:0 auto;display:grid;grid-template-columns:0.3fr 0.5fr 0.45fr;gap:0 22px;
+  grid-template-areas:"head head head" "hero hero hero" "klines ladder side" "klines controls side" "klines controls side" "klines controls side" "klines controls side" "notes notes notes"}
+body[data-theme="A"] .head{grid-area:head;border-bottom:1px solid var(--line);padding-bottom:14px}
+body[data-theme="A"] .hero{grid-area:hero;--thumb:22px;--track-h:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 18px 8px}
+body[data-theme="A"] .hero-lab{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="A"] .hero-v{color:var(--accent);font-size:30px}
+body[data-theme="A"] .ticks{color:var(--ink2)}
+body[data-theme="A"] .brand h1{font-family:'JetBrains Mono',monospace;font-size:19px;letter-spacing:.02em;text-transform:uppercase}
+body[data-theme="A"] .brand h1 b{color:var(--accent);font-weight:700}
+body[data-theme="A"] .brand p{color:var(--muted);font-size:13px}
+body[data-theme="A"] .switch{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+body[data-theme="A"] .switch button{padding:6px 13px;color:var(--muted);font-size:12.5px;font-family:'JetBrains Mono',monospace}
+body[data-theme="A"] .switch button+button{border-left:1px solid var(--line)}
+body[data-theme="A"] .switch button.on{background:var(--accent);color:#1a1208;font-weight:700}
+body[data-theme="A"] .verdict{grid-area:verdict;background:rgba(94,207,159,.07);border:1px solid rgba(94,207,159,.26);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}
+body[data-theme="A"] .verdict.warn{background:rgba(242,166,90,.08);border-color:rgba(242,166,90,.3)}
+body[data-theme="A"] .verdict.bad{background:rgba(239,107,115,.09);border-color:rgba(239,107,115,.36)}
+body[data-theme="A"] .verdict .t{font-family:'JetBrains Mono',monospace;font-size:15px}
+body[data-theme="A"] .verdict .d{color:var(--muted);font-size:12.5px}
+body[data-theme="A"] .verdict.bad .t{color:var(--danger)} body[data-theme="A"] .verdict.ok .t{color:var(--ok)}
+body[data-theme="A"] .gauge-wrap{display:none}
+body[data-theme="A"] .bignums{grid-area:bignums;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-bottom:14px}
+body[data-theme="A"] .bn{background:var(--panel);padding:11px 13px}
+body[data-theme="A"] .bn-l{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="A"] .bn-v{font-family:'JetBrains Mono',monospace;font-size:19px;font-weight:500;margin:3px 0 1px}
+body[data-theme="A"] .bn-s{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted)}
+body[data-theme="A"] .controls{grid-area:controls;align-self:start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+body[data-theme="A"] .group-h{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:6px}
+body[data-theme="A"] .ctl label{font-size:12.5px;color:var(--ink2)}
+body[data-theme="A"] .ctl label .v{font-size:12.5px;color:var(--ink)}
+body[data-theme="A"] .seg{border:1px solid var(--line);border-radius:var(--r)}
+body[data-theme="A"] .seg button{font-size:12.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+body[data-theme="A"] .seg button+button{border-left:1px solid var(--line)}
+body[data-theme="A"] .seg button.on{background:var(--panel2);color:var(--accent)}
+body[data-theme="A"] .btn{font-family:'JetBrains Mono',monospace;font-size:12px}
+body[data-theme="A"] .btn:hover{border-color:var(--accent);color:var(--accent)}
+body[data-theme="A"] .fold>summary{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:6px 0}
+body[data-theme="A"] .fold>summary .lab::before{content:"+ ";color:var(--accent)}
+body[data-theme="A"] .fold[open]>summary .lab::before{content:"\2212 "}
+body[data-theme="A"] .visuals{grid-area:visuals;align-self:start;margin-bottom:14px}
+body[data-theme="A"] .tranches{grid-area:tranches}
+body[data-theme="A"] .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+body[data-theme="A"] .vgrid>.warn-list{grid-column:1 / -1;margin-top:0}
+body[data-theme="A"] .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+body[data-theme="A"] .card h3{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="A"] .card.meter{display:none}
+body[data-theme="A"] .legend{font-size:11.5px;color:var(--muted)}
+body[data-theme="A"] .detail{grid-area:detail;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+body[data-theme="A"] .kv{font-family:'JetBrains Mono',monospace;font-size:12.5px}
+body[data-theme="A"] .kv dt,body[data-theme="A"] .kv dd{border-bottom:1px solid var(--line);padding:6px 0}
+body[data-theme="A"] .notes{grid-area:notes;color:var(--muted);font-size:12.5px;margin-top:18px}
+body[data-theme="A"] .warn-list li{background:rgba(239,107,115,.12);color:#f0a3a8;font-size:12.5px}
+body[data-theme="A"] .warn-list li.w{background:rgba(242,166,90,.12);color:#f0c08d}
+body[data-theme="A"] .warn-list li.i{background:rgba(94,207,159,.1);color:#8fdcbd}
+body[data-theme="A"] .small{font-size:12px}
+
+/* ================= 方案 B · 瑞士网格（纸面 + 国际橙） ================= */
+body[data-theme="B"]{
+  --bg:#f2efe8; --panel:transparent; --line:rgba(20,20,20,.2); --field:#fff;
+  --ink:#141414; --ink2:#3d3d3d; --muted:#76736c;
+  --accent:#ff4d00; --track:rgba(20,20,20,.14); --track-h:2px; --thumb:12px; --r:0px;
+  --ok:#141414; --warn:#b26a00; --danger:#ff4d00;
+  background:var(--bg); color:var(--ink);
+}
+body[data-theme="B"] .app{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:repeat(12,1fr);
+  grid-template-areas:"head head head head head head head head head head head head" "hero hero hero hero hero hero hero hero hero hero hero hero" "verdict verdict verdict verdict verdict verdict verdict verdict verdict verdict verdict verdict" "bignums bignums bignums bignums bignums bignums bignums bignums bignums bignums bignums bignums" "controls controls controls controls ladder ladder ladder ladder ladder ladder ladder ladder" "controls controls controls controls visuals visuals visuals visuals visuals visuals visuals visuals" "tranches tranches tranches tranches tranches tranches tranches tranches tranches tranches tranches tranches" "detail detail detail detail detail detail detail detail detail detail detail detail" "notes notes notes notes notes notes notes notes notes notes notes notes"}
+body[data-theme="B"] .head{grid-area:head;border-bottom:2px solid var(--ink);padding-bottom:12px}
+body[data-theme="B"] .hero{grid-area:hero;--thumb:20px;--track-h:4px;border-bottom:1px solid var(--ink);padding:4px 0 14px;margin-bottom:18px}
+body[data-theme="B"] .hero-lab{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="B"] .hero-v{font-size:44px;letter-spacing:-.03em;line-height:1}
+body[data-theme="B"] .hero input[type=range]::-webkit-slider-thumb{border-radius:0}
+body[data-theme="B"] .hero input[type=range]::-moz-range-thumb{border-radius:0}
+body[data-theme="B"] .ticks b{font-size:10px}
+body[data-theme="B"] .brand h1{font-size:30px;letter-spacing:-.02em;font-weight:700}
+body[data-theme="B"] .brand p{color:var(--muted);font-size:13px}
+body[data-theme="B"] .switch{border:2px solid var(--ink)}
+body[data-theme="B"] .switch button{padding:6px 14px;font-size:12.5px;font-weight:600}
+body[data-theme="B"] .switch button+button{border-left:2px solid var(--ink)}
+body[data-theme="B"] .switch button.on{background:var(--ink);color:var(--bg)}
+body[data-theme="B"] .verdict{grid-area:verdict;padding:14px 0;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:18px}
+body[data-theme="B"] .verdict .t{font-size:22px;font-weight:700;letter-spacing:-.01em}
+body[data-theme="B"] .verdict .d{color:var(--muted);font-size:13px}
+body[data-theme="B"] .verdict.bad{background:var(--accent);color:#fff;padding:14px 16px;border-bottom:0}
+body[data-theme="B"] .verdict.bad .d{color:rgba(255,255,255,.85)}
+body[data-theme="B"] .gauge-wrap{display:none}
+body[data-theme="B"] .bignums{grid-area:bignums;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+body[data-theme="B"] .bn{padding:20px 0 22px;border-right:1px solid var(--line)}
+body[data-theme="B"] .bn:nth-child(4n){border-right:0}
+body[data-theme="B"] .bn:not(:first-child){padding-left:20px}
+body[data-theme="B"] .bn-l{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="B"] .bn-v{font-size:46px;font-weight:700;letter-spacing:-.035em;line-height:1.05;margin:6px 0 2px}
+body[data-theme="B"] .bn-s{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted)}
+body[data-theme="B"] .bn:nth-child(1) .bn-v{color:var(--accent)}
+body[data-theme="B"] .controls{grid-area:controls;padding:20px 20px 0 0;border-right:1px solid var(--line)}
+body[data-theme="B"] .group-h{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--ink);padding-bottom:5px}
+body[data-theme="B"] .ctl label{font-size:12.5px}
+body[data-theme="B"] .ctl label .v{font-size:12.5px;font-weight:500}
+body[data-theme="B"] .seg{border:1px solid var(--ink)}
+body[data-theme="B"] .seg button{font-size:12.5px}
+body[data-theme="B"] .seg button+button{border-left:1px solid var(--ink)}
+body[data-theme="B"] .seg button.on{background:var(--ink);color:var(--bg)}
+body[data-theme="B"] .btn{font-size:12.5px}
+body[data-theme="B"] .btn:hover{background:var(--ink);color:var(--bg)}
+body[data-theme="B"] .fold>summary{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:6px 0}
+body[data-theme="B"] .fold>summary .lab::before{content:"[+] "}
+body[data-theme="B"] .fold[open]>summary .lab::before{content:"[\2212] "}
+body[data-theme="B"] .visuals{grid-area:visuals;align-self:start;padding:20px 0 0 20px}
+body[data-theme="B"] .tranches{grid-area:tranches;border-top:1px solid var(--ink);padding:16px 0 0;margin-top:18px}
+body[data-theme="B"] .card{padding:0 0 18px}
+body[data-theme="B"] .card h3{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+body[data-theme="B"] .card.meter{display:none}
+body[data-theme="B"] .legend{font-size:11.5px;color:var(--muted)}
+body[data-theme="B"] .detail{grid-area:detail;border-top:1px solid var(--ink);padding:16px 0 0}
+body[data-theme="B"] .kv{font-size:13px;grid-template-columns:max-content 1fr max-content 1fr}
+body[data-theme="B"] .kv dt,body[data-theme="B"] .kv dd{border-bottom:1px solid var(--line);padding:7px 0}
+body[data-theme="B"] .kv dt{font-family:'JetBrains Mono',monospace;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+body[data-theme="B"] .notes{grid-area:notes;color:var(--muted);font-size:12.5px;padding-top:16px}
+body[data-theme="B"] .warn-list li{background:rgba(255,77,0,.1);color:#a33300;border-left:3px solid var(--accent);border-radius:0}
+body[data-theme="B"] .warn-list li.w{background:rgba(178,106,0,.1);color:#7a4a00;border-left-color:#b26a00}
+body[data-theme="B"] .warn-list li.i{background:rgba(20,20,20,.05);color:var(--ink2);border-left-color:var(--ink)}
+
+/* ================= 方案 C · 决策卡（单焦点 · 移动优先） ================= */
+body[data-theme="C"]{
+  --bg:#f4f3f0; --panel:#fff; --line:#e7e4de; --field:#faf9f7;
+  --ink:#1b1b1f; --ink2:#4a4a52; --muted:#8b8a86;
+  --accent:#1f7a5c; --track:#ece9e3; --track-h:6px; --thumb:22px; --r:16px;
+  --ok:#1f7a5c; --warn:#c9822b; --danger:#e5484d;
+  background:var(--bg); color:var(--ink);
+}
+body[data-theme="C"] .app{max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+body[data-theme="C"] .head{margin-bottom:2px}
+body[data-theme="C"] .brand h1{font-size:24px;font-weight:600;letter-spacing:-.01em}
+body[data-theme="C"] .brand p{color:var(--muted);font-size:13px}
+body[data-theme="C"] .switch{background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px}
+body[data-theme="C"] .switch button{padding:6px 14px;font-size:12.5px;border-radius:999px;color:var(--muted)}
+body[data-theme="C"] .switch button.on{background:var(--ink);color:#fff}
+body[data-theme="C"] .verdict{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px 20px;display:flex;align-items:center;gap:18px;box-shadow:0 6px 22px -8px rgba(0,0,0,.12)}
+body[data-theme="C"] .verdict .t{font-size:19px;font-weight:600}
+body[data-theme="C"] .verdict .d{color:var(--muted);font-size:13px}
+body[data-theme="C"] .verdict.bad{border-color:rgba(229,72,77,.4)}
+body[data-theme="C"] .verdict.bad .t{color:var(--danger)}
+body[data-theme="C"] .verdict.ok .t{color:var(--ok)}
+body[data-theme="C"] .verdict.warn .t{color:var(--warn)}
+body[data-theme="C"] .gauge-wrap{flex:0 0 96px}
+body[data-theme="C"] .hero{--thumb:28px;--track-h:8px;margin-bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:16px 18px 10px}
+body[data-theme="C"] .hero-lab{color:var(--muted);font-size:13px}
+body[data-theme="C"] .hero-v{font-size:30px}
+body[data-theme="C"] .gauge{width:96px;height:96px}
+body[data-theme="C"] .gauge-txt{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700}
+body[data-theme="C"] .bignums{grid-template-columns:1fr 1fr;gap:10px}
+body[data-theme="C"] .bn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:13px 15px}
+body[data-theme="C"] .bn-l{font-size:12px;color:var(--muted)}
+body[data-theme="C"] .bn-v{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:2px 0}
+body[data-theme="C"] .bn-s{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted)}
+body[data-theme="C"] .controls,body[data-theme="C"] .visuals,body[data-theme="C"] .detail{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:16px 18px}
+body[data-theme="C"] .group-h{font-size:12px;color:var(--muted);letter-spacing:.04em}
+body[data-theme="C"] .ctl{margin-bottom:13px}
+body[data-theme="C"] .ctl label{font-size:13.5px}
+body[data-theme="C"] .ctl label .v{font-size:13px;font-weight:500}
+body[data-theme="C"] .seg{background:var(--field);border:1px solid var(--line);border-radius:12px}
+body[data-theme="C"] .seg button{font-size:13px;padding:9px 0;color:var(--muted)}
+body[data-theme="C"] .seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+body[data-theme="C"] .btn{font-size:13px;padding:8px 14px}
+body[data-theme="C"] .fold>summary{font-size:13px;color:var(--ink2);padding:4px 0}
+body[data-theme="C"] .fold>summary .lab::before{content:"\25B8 "}
+body[data-theme="C"] .fold[open]>summary .lab::before{content:"\25BE "}
+body[data-theme="C"] .card{border:0;padding:0 0 12px}
+body[data-theme="C"] .card.meter{display:none}
+body[data-theme="C"] .card h3{font-size:13px;color:var(--muted)}
+body[data-theme="C"] .legend{font-size:12px;color:var(--muted)}
+body[data-theme="C"] .kv{grid-template-columns:1fr}
+body[data-theme="C"] .kv dt{font-size:12px;color:var(--muted);padding-top:8px;border-bottom:0}
+body[data-theme="C"] .kv dd{font-family:'JetBrains Mono',monospace;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:8px}
+body[data-theme="C"] .notes{color:var(--muted);font-size:12.5px;padding:0 4px}
+body[data-theme="C"] .warn-list li{background:rgba(229,72,77,.08);color:#a32b2f}
+body[data-theme="C"] .warn-list li.w{background:rgba(201,130,43,.1);color:#8a5a14}
+body[data-theme="C"] .warn-list li.i{background:rgba(31,122,92,.08);color:#1f7a5c}
+
+@media(max-width:960px){
+  body[data-theme="A"] .app{grid-template-columns:1fr;grid-template-areas:"head" "hero" "ladder" "klines" "controls" "side" "notes"}
+  body[data-theme="A"] .vgrid{grid-template-columns:1fr}
+  body[data-theme="B"] .app{grid-template-columns:1fr;grid-template-areas:"head" "hero" "ladder" "verdict" "bignums" "controls" "visuals" "tranches" "detail" "notes"}
+  body[data-theme="B"] .bignums{grid-template-columns:1fr 1fr}
+  body[data-theme="B"] .bn{border-right:0;padding-left:0!important}
+  body[data-theme="B"] .controls{border-right:0;padding-right:0}
+  body[data-theme="B"] .visuals{padding-left:0}
+}
+
+/* ---- 行级尺寸：保证金/杠杆收紧，止损/止盈放大 ---- */
+body .ctl.ctl-sm{margin-bottom:5px}
+body .ctl.ctl-sm label{font-size:12px;margin-bottom:0}
+body .ctl.ctl-sm label .v{font-size:12px;font-weight:500}
+body .ctl.ctl-sm input[type=range]{height:18px;--thumb:11px;--track-h:3px}
+body .ctl.ctl-lg{margin-bottom:16px}
+body .ctl.ctl-lg label{font-size:14.5px;font-weight:700;margin-bottom:4px}
+body .ctl.ctl-lg label .v{font-size:19px;font-weight:700}
+body .ctl.ctl-lg input[type=range]{height:32px;--thumb:20px;--track-h:7px}
+body[data-theme="B"] .ctl.ctl-sm input[type=range]{--thumb:10px;--track-h:2px}
+body[data-theme="B"] .ctl.ctl-lg input[type=range]{--thumb:18px;--track-h:5px}
+body[data-theme="C"] .ctl.ctl-sm input[type=range]{--thumb:14px;--track-h:4px}
+body[data-theme="C"] .ctl.ctl-lg input[type=range]{--thumb:26px;--track-h:8px}
+body[data-theme="A"] .controls{padding:12px}
+body .row2 label.small{font-size:11px;margin-bottom:2px}
+body .row2 input[type=number]{padding:4px 7px;font-size:12px}
+
+/* ================= 金字塔模式 · 独立色板 + 衬线字体 ================= */
+body[data-mode="pyramid"]{
+  --font-display:'DM Serif Display',Georgia,'Songti SC','STSong','Noto Serif CJK SC','Source Han Serif SC',serif;
+  --font-body:'Songti SC','STSong','Noto Serif CJK SC','Source Han Serif SC',Georgia,'Times New Roman',serif;
+}
+body[data-mode="pyramid"] .app{font-family:var(--font-body)}
+body[data-mode="pyramid"] .brand h1,
+body[data-mode="pyramid"] .hero-v,
+body[data-mode="pyramid"] .bn-v,
+body[data-mode="pyramid"] .verdict .t,
+body[data-mode="pyramid"] .mode-badge{font-family:var(--font-display);font-weight:400}
+body[data-mode="pyramid"] .brand h1{font-size:26px;letter-spacing:0;text-transform:none;line-height:1.15}
+body[data-mode="pyramid"] .brand h1 b{font-style:italic}
+body[data-mode="pyramid"] .hero-v{font-size:36px;letter-spacing:0}
+body[data-mode="pyramid"] .bn-v{font-size:34px;letter-spacing:0;line-height:1.1}
+body[data-mode="pyramid"] .verdict .t{font-size:22px;letter-spacing:0}
+body[data-mode="pyramid"] .mono,
+body[data-mode="pyramid"] .kv dd,
+body[data-mode="pyramid"] .ctl label .v,
+body[data-mode="pyramid"] .tr-table td,
+body[data-mode="pyramid"] .tr-table input,
+body[data-mode="pyramid"] input[type=number],
+body[data-mode="pyramid"] select,
+body[data-mode="pyramid"] .ticks b,
+body[data-mode="pyramid"] .hint,
+body[data-mode="pyramid"] .bn-s,
+body[data-mode="pyramid"] .hero-msg{font-family:var(--font-display)}
+body[data-mode="pyramid"] .group-h,
+body[data-mode="pyramid"] .card h3,
+body[data-mode="pyramid"] .hero-lab,
+body[data-mode="pyramid"] .bn-l,
+body[data-mode="pyramid"] .tr-table th,
+body[data-mode="pyramid"] .legend{font-family:var(--font-body);text-transform:none;letter-spacing:.02em;font-weight:700}
+body[data-mode="pyramid"] .card h3{font-size:13px}
+body[data-mode="pyramid"] .group-h{font-size:12.5px}
+body[data-mode="pyramid"] .hero-lab{font-size:13px}
+body[data-mode="pyramid"] .bn-l{font-size:12px}
+
+/* 形状：直角 + 虚线框 + 左侧粗色条 + 斜纹底 + 阶梯层数条 */
+body[data-mode="pyramid"] .verdict,
+body[data-mode="pyramid"] .bn,
+body[data-mode="pyramid"] .card,
+body[data-mode="pyramid"] .controls,
+body[data-mode="pyramid"] .hero,
+body[data-mode="pyramid"] .detail,
+body[data-mode="pyramid"] .tr-wrap{border-radius:0 !important}
+body[data-mode="pyramid"] .verdict,
+body[data-mode="pyramid"] .bn,
+body[data-mode="pyramid"] .card,
+body[data-mode="pyramid"] .controls,
+body[data-mode="pyramid"] .hero,
+body[data-mode="pyramid"] .detail{
+  border-style:dashed !important;
+  border-left:6px solid var(--accent) !important;
+  background-image:repeating-linear-gradient(135deg,transparent 0 7px,var(--stripe) 7px 8px);
+}
+body[data-mode="pyramid"] .bn{position:relative;padding-bottom:20px}
+body[data-mode="pyramid"] .bn::after{
+  content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;
+  background:var(--accent);opacity:.85;
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(25% - 4px),transparent calc(25% - 4px) 25%);
+  mask:repeating-linear-gradient(90deg,#000 0 calc(25% - 4px),transparent calc(25% - 4px) 25%);
+  clip-path:inset(0 calc(100% - var(--step,1) * 25%) 0 0);
+  border-radius:0 0 7px 7px;
+}
+body[data-mode="pyramid"] .bn:nth-child(1){--step:1}
+body[data-mode="pyramid"] .bn:nth-child(2){--step:2}
+body[data-mode="pyramid"] .bn:nth-child(3){--step:3}
+body[data-mode="pyramid"] .bn:nth-child(4){--step:4}
+.mode-badge{display:none;font-size:11px;font-weight:700;letter-spacing:.06em;
+  padding:3px 9px;background:var(--accent);color:var(--bg);white-space:nowrap}
+body[data-mode="pyramid"] .mode-badge{display:inline-block}
+
+body[data-mode="pyramid"] .warn-list li{background:var(--wbad-bg);color:var(--wbad-fg);border-left-color:var(--danger)}
+body[data-mode="pyramid"] .warn-list li.w{background:var(--wwarn-bg);color:var(--wwarn-fg);border-left-color:var(--warn)}
+body[data-mode="pyramid"] .warn-list li.i{background:var(--winfo-bg);color:var(--winfo-fg);border-left-color:var(--muted)}
+body[data-mode="pyramid"] .verdict.bad{background:var(--danger);border-color:var(--danger);color:#fff}
+body[data-mode="pyramid"] .verdict.bad .t,
+body[data-mode="pyramid"] .verdict.bad .d{color:#fff}
+
+/* A：单笔是深黑终端 → 金字塔是暖米纸 + 墨蓝 + 朱红 */
+body[data-theme="A"][data-mode="pyramid"]{
+  --bg:#f4f0e6; --panel:#fffdf8; --panel2:#f7f3ea; --line:rgba(23,35,59,.16); --field:#fff;
+  --ink:#17233b; --ink2:#3c4a63; --muted:#6f7b93;
+  --accent:#d8452b; --track:rgba(23,35,59,.14); --r:0px;
+  --ok:#1f7a5c; --warn:#a86400; --danger:#d8452b;
+  --stripe:rgba(216,69,43,.06);
+  --wbad-bg:rgba(216,69,43,.1); --wbad-fg:#a82e18;
+  --wwarn-bg:rgba(168,100,0,.1); --wwarn-fg:#7a4a00;
+  --winfo-bg:rgba(23,35,59,.06); --winfo-fg:#3c4a63;
+  background:var(--bg); color:var(--ink);
+}
+/* B：单笔是米白纸 + 国际橙 → 金字塔是深墨蓝 + 琥珀金 */
+body[data-theme="B"][data-mode="pyramid"]{
+  --bg:#0f1a2b; --panel:#15233a; --panel2:#1b2c47; --line:rgba(233,228,216,.18); --field:#0b1524;
+  --ink:#e9e4d8; --ink2:#c5c1b6; --muted:#8e99ac;
+  --accent:#e9a23b; --track:rgba(233,228,216,.16); --r:0px;
+  --ok:#6fd3a8; --warn:#e9a23b; --danger:#ff7a5c;
+  --stripe:rgba(233,162,59,.07);
+  --wbad-bg:rgba(255,122,92,.16); --wbad-fg:#ffb09b;
+  --wwarn-bg:rgba(233,162,59,.16); --wwarn-fg:#f0c48a;
+  --winfo-bg:rgba(233,228,216,.08); --winfo-fg:#c5c1b6;
+  background:var(--bg); color:var(--ink);
+}
+body[data-theme="B"][data-mode="pyramid"] .visuals,
+body[data-theme="B"][data-mode="pyramid"] .tr-wrap{background-color:var(--panel)}
+body[data-theme="B"][data-mode="pyramid"] .visuals{padding:18px 20px}
+body[data-theme="B"][data-mode="pyramid"] .tr-wrap{padding:14px 18px}
+/* C：单笔是浅灰白 + 绿 → 金字塔是深墨绿 + 青 */
+body[data-theme="C"][data-mode="pyramid"]{
+  --bg:#0e1f1d; --panel:#152e2b; --panel2:#1b3a36; --line:rgba(232,239,233,.16); --field:#0a1817;
+  --ink:#e8efe9; --ink2:#b9c9c1; --muted:#7f958d;
+  --accent:#3fbfa8; --track:rgba(232,239,233,.16); --r:0px;
+  --ok:#3fbfa8; --warn:#e0b354; --danger:#ff7a5c;
+  --stripe:rgba(63,191,168,.07);
+  --wbad-bg:rgba(255,122,92,.16); --wbad-fg:#ffb09b;
+  --wwarn-bg:rgba(224,179,84,.16); --wwarn-fg:#f0d59a;
+  --winfo-bg:rgba(232,239,233,.08); --winfo-fg:#b9c9c1;
+  background:var(--bg); color:var(--ink);
+}
+/* 图表语义色：深色金字塔底上换成高对比版本 */
+body[data-theme="B"][data-mode="pyramid"]{
+  --c-entry:#9aa6b8; --c-sl:#f08a4b; --c-tp:#6fd3a8; --c-liq:#ff7a5c;
+}
+body[data-theme="C"][data-mode="pyramid"]{
+  --c-entry:#9fb3ab; --c-sl:#e0b354; --c-tp:#3fbfa8; --c-liq:#ff7a5c;
+}
+/* C 单笔的选中态是「白底 + 深字」，深色金字塔下会看不见，改为强调色底 + 深字 */
+body[data-theme="C"][data-mode="pyramid"] .seg{background:var(--field);border-color:var(--line)}
+body[data-theme="C"][data-mode="pyramid"] .seg button{color:var(--muted)}
+body[data-theme="C"][data-mode="pyramid"] .seg button.on{
+  background:var(--accent);color:#08201d;box-shadow:none;
+}
+body[data-theme="C"][data-mode="pyramid"] .switch{background:var(--field);border-color:var(--line)}
+body[data-theme="C"][data-mode="pyramid"] .switch button.on{background:var(--accent);color:#08201d}
+
+/* ================= K 线截图列（仅 A 交易台） ================= */
+.klines{display:none}
+body[data-theme="A"] .klines{grid-area:klines;display:block;align-self:start;position:sticky;top:14px}
+body[data-theme="A"] .kl-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
+body[data-theme="A"] .kl{margin:0 0 10px;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--r);padding:8px 8px 6px}
+body[data-theme="A"] .kl-h{display:flex;justify-content:space-between;align-items:baseline;
+  font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:5px}
+body[data-theme="A"] .kl-h b{color:var(--ink);font-weight:700;letter-spacing:.06em}
+body[data-theme="A"] .kl-h .v{color:var(--accent);font-weight:500}
+body[data-theme="A"] .kl img{display:block;width:100%;height:auto}
+body[data-theme="A"] .kl-s{display:flex;justify-content:space-between;gap:6px;
+  font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--muted);margin-top:4px}
+body[data-theme="A"] .kl-s i{font-style:normal;color:var(--accent)}
+body[data-theme="A"] .kl-empty{font-size:12px;color:var(--muted);border:1px dashed var(--line);
+  border-radius:var(--r);padding:12px}
+
+/* A 交易台：按筛选去掉的面板（盈亏敏感度曲线 / 风险预算占用 / 计算明细两项） */
+body[data-theme="A"] .card.curve{display:none}
+body[data-theme="A"] .vgrid{grid-template-columns:1fr}
+body[data-theme="A"] .bn-risk{display:none}
+body[data-theme="A"] #dt_mmr,body[data-theme="A"] #o_mmr,
+body[data-theme="A"] #dt_liqb,body[data-theme="A"] #o_liqb{display:none}
+
+/* ================= A 交易台 · 三列比例与控制面板宽松化 ================= */
+body[data-theme="A"] .controls{padding:16px 16px 20px}
+body[data-theme="A"] .group{margin-bottom:18px}
+body[data-theme="A"] .group-h{font-size:11px;letter-spacing:.14em;padding-bottom:8px;margin-bottom:12px}
+body[data-theme="A"] .ctl{margin-bottom:14px}
+body[data-theme="A"] .ctl label{font-size:13.5px;gap:10px;margin-bottom:6px}
+body[data-theme="A"] .ctl label .v{font-size:14px;font-weight:600}
+body[data-theme="A"] .controls .ctl.ctl-sm{margin-bottom:12px}
+body[data-theme="A"] .controls .ctl.ctl-sm label{font-size:12.5px;margin-bottom:5px}
+body[data-theme="A"] .controls .ctl.ctl-sm label .v{font-size:13px;font-weight:600}
+body[data-theme="A"] .controls .ctl.ctl-lg{margin-bottom:22px}
+body[data-theme="A"] .controls .ctl.ctl-lg label{font-size:16px;margin-bottom:8px}
+body[data-theme="A"] .controls .ctl.ctl-lg label .v{font-size:21px}
+body[data-theme="A"] .seg button{font-size:14px;padding:11px 0}
+body[data-theme="A"] .controls .row2{margin-top:4px}
+body[data-theme="A"] .controls .row2 input[type=number]{padding:7px 9px;font-size:13px}
+body[data-theme="A"] .fold>summary{padding:8px 0}
+body[data-theme="A"] .controls select{padding:8px 10px;font-size:13px}
+/* 下单方式：独立小面板，字号更大、留白更多 */
+body[data-theme="A"] .group-mode{
+  background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);
+  padding:14px 14px 10px;margin-bottom:20px;
+}
+body[data-theme="A"] .group-mode .group-h{font-size:11px;margin-bottom:12px}
+body[data-theme="A"] .group-mode .ctl{margin-bottom:0}
+body[data-theme="A"] .group-mode .seg button{font-size:15.5px;padding:13px 0;font-weight:600;letter-spacing:.02em}
+/* 金字塔模式恢复衬线排版 */
+body[data-mode="pyramid"][data-theme="A"] .group-h{font-size:12.5px;letter-spacing:.02em}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .group-h{font-size:12px}
+body[data-mode="pyramid"][data-theme="A"] .seg button{font-family:var(--font-display)}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .seg button{font-weight:400}
+
+/* A 交易台 · 宽栏排版细节 */
+body[data-theme="A"] .ctl label{justify-content:flex-start;gap:12px}
+body[data-theme="A"] .ctl label .v{
+  background:var(--panel2);border:1px solid var(--line);border-radius:4px;
+  padding:1px 9px;
+}
+body[data-theme="A"] .controls .ctl.ctl-lg label .v{padding:2px 12px}
+body[data-theme="A"] .group-mode .seg{width:auto;display:inline-flex}
+body[data-theme="A"] .group-mode .seg button{flex:none;white-space:nowrap;padding:13px 30px}
+  margin-top:12px;font-size:12px;line-height:1.6;color:var(--muted);
+  border-left:2px solid var(--line);padding-left:10px;
+}
+
+/* ================= A 交易台 · 控制面板高对比重设计 ================= */
+body[data-theme="A"] .controls{
+  background:linear-gradient(180deg,#1b222b 0%,#141920 100%);
+  border:1px solid #333e4b;border-radius:8px;padding:0 18px 22px;
+  box-shadow:0 18px 40px -26px rgba(0,0,0,.95);
+}
+body[data-theme="A"] .controls::before{
+  content:"";display:block;height:3px;margin:0 -18px 18px;background:var(--accent);
+}
+body[data-theme="A"] .controls .group + .group{border-top:1px solid #2a3440;padding-top:16px}
+body[data-theme="A"] .controls .group-mode + .group{padding-top:12px}
+body[data-theme="A"] .group-h{
+  color:var(--ink);font-weight:700;font-size:11.5px;letter-spacing:.16em;
+  display:flex;align-items:center;gap:9px;border-bottom:0;padding-bottom:0;margin-bottom:14px;
+}
+body[data-theme="A"] .group-h::before{content:"";width:3px;height:12px;background:var(--accent);border-radius:1px;flex:none}
+/* 标签与数值：字体分层 + 高对比胶囊 */
+body[data-theme="A"] .ctl label{color:var(--ink);font-weight:600;font-size:13.5px;gap:12px}
+body[data-theme="A"] .ctl label .v{
+  background:#0c1016;border:1px solid #3c4857;border-radius:4px;padding:1px 10px;
+  color:var(--ink);font-weight:700;font-size:13.5px;
+}
+body[data-theme="A"] .controls .ctl.ctl-sm label{color:var(--ink2);font-size:12.5px;font-weight:600}
+body[data-theme="A"] .controls .ctl.ctl-sm label .v{font-size:12.5px}
+body[data-theme="A"] .controls .ctl.ctl-lg label{color:var(--ink);font-size:16.5px;font-weight:700}
+body[data-theme="A"] .controls .ctl.ctl-lg label .v{font-size:21px;padding:2px 12px}
+/* 分段控件：实底高亮选中态 */
+body[data-theme="A"] .seg{background:#0c1016;border:1px solid #3c4857;border-radius:6px}
+body[data-theme="A"] .seg button{color:var(--ink2);font-weight:600}
+body[data-theme="A"] .seg button+button{border-left:1px solid #3c4857}
+body[data-theme="A"] .seg button.on{background:var(--accent);color:#1a1208;font-weight:700}
+/* 滑块：加粗轨道 + 带环大滑块 */
+body[data-theme="A"] input[type=range]{--track-h:6px;--track:#3a4552;--thumb:17px}
+body[data-theme="A"] input[type=range]::-webkit-slider-thumb{
+  border:2px solid #0c1016;box-shadow:0 0 0 1px rgba(242,166,90,.55),0 2px 6px rgba(0,0,0,.6);
+}
+body[data-theme="A"] input[type=range]::-moz-range-thumb{
+  border:2px solid #0c1016;box-shadow:0 0 0 1px rgba(242,166,90,.55);
+}
+body[data-theme="A"] .controls .ctl.ctl-sm input[type=range]{--track-h:5px;--thumb:14px}
+body[data-theme="A"] .controls .ctl.ctl-lg input[type=range]{--track-h:9px;--thumb:25px}
+/* 输入框与下拉 */
+body[data-theme="A"] .controls input[type=number],
+body[data-theme="A"] .controls select{background:#0c1016;border-color:#3c4857;color:var(--ink)}
+body[data-theme="A"] .controls input[type=number]:focus,
+body[data-theme="A"] .controls select:focus{outline:1px solid var(--accent);outline-offset:0}
+/* 下单方式卡片：左侧强调条 + 更亮的描边 */
+body[data-theme="A"] .group-mode{
+  background:#10151c;border:1px solid #3c4857;border-left:3px solid var(--accent);
+  border-radius:6px;padding:14px 16px 12px;margin-bottom:20px;
+}
+body[data-theme="A"] .group-mode .group-h{margin-bottom:12px}
+body[data-theme="A"] .group-mode .seg{background:#0a0e13}
+body[data-theme="A"] .fold>summary{color:var(--ink2)}
+body[data-theme="A"] .fold>summary .hint{color:var(--muted)}
+/* 金字塔模式：保持衬线排版，仅保留强调条 */
+body[data-mode="pyramid"][data-theme="A"] .group-h{font-size:12.5px;letter-spacing:.04em}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .group-h{font-size:12px}
+body[data-mode="pyramid"][data-theme="A"] .group-mode{background:#fbf8f0;border-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .seg{background:#fffdf8;border-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .seg button{color:var(--ink2)}
+body[data-mode="pyramid"][data-theme="A"] .seg button+button{border-left-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .controls .ctl label .v{background:#fffdf8;border-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .controls input[type=number],
+body[data-mode="pyramid"][data-theme="A"] .controls select{background:#fffdf8;border-color:rgba(23,35,59,.28);color:var(--ink)}
+body[data-mode="pyramid"][data-theme="A"] .controls{
+  background-color:#fffdf8;
+  background-image:repeating-linear-gradient(135deg,transparent 0 7px,var(--stripe) 7px 8px);
+  border-color:rgba(23,35,59,.32);box-shadow:none;
+}
+body[data-mode="pyramid"][data-theme="A"] .controls .group + .group{border-top-color:rgba(23,35,59,.22)}
+body[data-mode="pyramid"][data-theme="A"] .seg{background:#fffdf8;border-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .seg button+button{border-left-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .seg button{color:var(--ink2)}
+body[data-mode="pyramid"][data-theme="A"] .seg button.on{background:var(--accent);color:#fff6f2}
+body[data-mode="pyramid"][data-theme="A"] input[type=range]{--track:rgba(23,35,59,.26)}
+body[data-mode="pyramid"][data-theme="A"] input[type=range]::-webkit-slider-thumb{
+  border-color:#fffdf8;box-shadow:0 0 0 1px rgba(216,69,43,.55);
+}
+body[data-mode="pyramid"][data-theme="A"] input[type=range]::-moz-range-thumb{border-color:#fffdf8}
+body[data-mode="pyramid"][data-theme="A"] .fold>summary{color:var(--ink2)}
+
+/* ================= 加仓推演 · 动态示意图 ================= */
+.card.pyvis{display:none}
+body[data-mode="pyramid"] .card.pyvis{display:block}
+body[data-theme="A"] .card.pyvis h3{font-size:12px;color:var(--ink);letter-spacing:.06em}
+body[data-theme="A"] .pyvis-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+body[data-theme="A"] .pyvis-head h3{margin:0}
+body[data-theme="A"] .pyvis-ctl{display:flex;gap:6px;flex:none}
+body[data-theme="A"] .pyvis-read{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+body[data-theme="A"] .pyvis-read .rl{display:block;font-family:'JetBrains Mono',monospace;font-size:10px;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+body[data-theme="A"] .pyvis-read .rv{display:block;font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--ink)}
+body[data-theme="A"] .pyvis-read .rv small{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px}
+body[data-theme="A"] .pv-note{margin:10px 0 0;opacity:.7;line-height:1.6}
+body[data-theme="A"] #pyvis_svg{--ok-fg:#0f1317}
+body[data-theme="B"] #pyvis_svg{--ok-fg:#ffffff}
+body[data-theme="C"] #pyvis_svg{--ok-fg:#ffffff}
+body[data-mode="pyramid"][data-theme="B"] #pyvis_svg{--ok-fg:#f2efe8}
+body[data-mode="pyramid"][data-theme="C"] #pyvis_svg{--ok-fg:#0e1f1d}
+body[data-theme="A"] #pyvis_svg text{font-family:'JetBrains Mono',monospace}
+body[data-mode="pyramid"][data-theme="A"] #pyvis_svg{--ok-fg:#f6f1e4}
+body[data-mode="pyramid"][data-theme="A"] #pyvis_svg text{font-family:var(--font-display)}
+body[data-mode="pyramid"][data-theme="A"] .pyvis-read .rl,
+body[data-mode="pyramid"][data-theme="A"] .pyvis-read .rv{font-family:var(--font-display)}
+
+/* 图表配色变量（每个主题各一套） */
+body[data-theme="A"]{--chart-bg:#161b21;--chart-ink:#e8ecf1;--on-accent:#1a1208}
+body[data-theme="B"]{--chart-bg:#f2efe8;--chart-ink:#141414;--on-accent:#ffffff}
+body[data-theme="C"]{--chart-bg:#ffffff;--chart-ink:#1b1b1f;--on-accent:#ffffff}
+body[data-theme="A"][data-mode="pyramid"]{--chart-bg:#fffdf8;--chart-ink:#17233b;--on-accent:#fff6f2}
+body[data-theme="B"][data-mode="pyramid"]{--chart-bg:#15233a;--chart-ink:#e9e4d8;--on-accent:#0f1a2b}
+body[data-theme="C"][data-mode="pyramid"]{--chart-bg:#152e2b;--chart-ink:#e8efe9;--on-accent:#08201d}
+/* 金字塔：数字用等宽体并加粗，图例与标题提高对比 */
+body[data-mode="pyramid"] .tr-table td,
+body[data-mode="pyramid"] .tr-table input{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600}
+body[data-mode="pyramid"] .tr-table td{font-size:13px}
+body[data-mode="pyramid"] .tr-table th{color:var(--ink2);opacity:1}
+body[data-mode="pyramid"] .tr-table input{font-size:13px;font-weight:700}
+body[data-mode="pyramid"] .tr-table input[readonly]{font-weight:600}
+body[data-mode="pyramid"][data-theme="A"] .legend{font-size:12px;color:var(--ink2)}
+body[data-mode="pyramid"][data-theme="A"] .card h3{color:var(--ink2)}
+body[data-mode="pyramid"][data-theme="A"] #ladder text{font-family:'JetBrains Mono',ui-monospace,monospace}
+
+/* ================= 自定义口径 · 逐笔填空（价格 | 数量 两列） ================= */
+.custom-rows{margin-top:10px;border:1px solid var(--line);border-radius:6px;padding:12px 12px 6px;background:var(--panel2)}
+body[data-theme="A"] .custom-rows{background:#0c1016;border-color:#3c4857}
+body[data-mode="pyramid"][data-theme="A"] .custom-rows{background:#fffdf8;border-color:rgba(23,35,59,.28)}
+.cr-title{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.cr-head,.cr-row{display:grid;grid-template-columns:22px 1fr 1fr 86px;align-items:center;gap:9px}
+.cr-head{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.06em;
+  color:var(--muted);text-transform:uppercase;margin-bottom:9px}
+.cr-head span:nth-child(4){text-align:right}
+.cr-row{margin-bottom:9px}
+.cr-i{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted);text-align:center}
+.cr-row input[type=number]{width:100%;min-width:0;background:var(--field);border:1px solid var(--line);
+  color:var(--ink);border-radius:4px;padding:7px 9px;font-size:13.5px;font-family:'JetBrains Mono',monospace;
+  text-align:right}
+.cr-row input[type=number]:not([readonly]){border-color:var(--accent)}
+.cr-row input[type=number]:focus{outline:1px solid var(--accent);outline-offset:0}
+.cr-row input[type=number][readonly]{background:transparent;border-color:transparent;color:var(--muted);padding-left:0}
+.cr-n{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
+body[data-theme="A"] .cr-row input[type=number]{background:#0c1016;border-color:#3c4857}
+body[data-theme="A"] .cr-row input[type=number]:not([readonly]){border-color:var(--accent)}
+body[data-mode="pyramid"][data-theme="A"] .cr-row input[type=number]{background:#fffdf8;border-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .cr-row input[type=number]:not([readonly]){border-color:var(--accent)}
+body[data-mode="pyramid"][data-theme="A"] .cr-title{font-family:var(--font-body);letter-spacing:.04em;font-size:12px}
+body[data-mode="pyramid"][data-theme="A"] .cr-head{font-family:var(--font-body);letter-spacing:.04em;font-size:11px}
+body[data-mode="pyramid"][data-theme="A"] .cr-row input[type=number]{font-family:var(--font-display);font-weight:700}
+body[data-mode="pyramid"][data-theme="A"] .cr-n{font-family:var(--font-display);font-size:12px}
+body[data-theme="A"] .cr-row input[type=number][readonly],
+body[data-mode="pyramid"][data-theme="A"] .cr-row input[type=number][readonly]{
+  background:transparent;border-color:transparent;color:var(--muted);padding-left:0;font-weight:400}
+body[data-mode="pyramid"][data-theme="A"] .cr-row input[type=number][readonly]{font-weight:400}
+
+/* ================= A 交易台 · 编号层级 + 留白节奏重设计 ================= */
+/* 面板：内外留白加大 */
+body[data-theme="A"] .controls{padding:22px 24px 28px;counter-reset:sec}
+body[data-theme="A"] .controls .group{counter-increment:sec;margin-bottom:30px}
+body[data-theme="A"] .controls .group:last-child{margin-bottom:8px}
+/* 分组标题：编号 + 强调色小牌，替代原来的短竖条 */
+body[data-theme="A"] .controls .group-h{
+  font-size:11px;letter-spacing:.18em;color:var(--ink2);margin-bottom:16px;
+  display:flex;align-items:center;gap:10px;padding-bottom:0;border-bottom:0;
+}
+body[data-theme="A"] .controls .group-h::before{
+  content:counter(sec,decimal-leading-zero);width:auto;height:auto;background:none;border:0;
+  font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.06em;
+  color:var(--accent);background:rgba(242,166,90,.14);
+  border:1px solid rgba(242,166,90,.34);border-radius:3px;padding:2px 6px;flex:none;
+}
+/* 控件节奏 */
+body[data-theme="A"] .controls .ctl{margin-bottom:15px}
+body[data-theme="A"] .controls .ctl label{margin-bottom:8px}
+body[data-theme="A"] .controls .ctl.ctl-sm{margin-bottom:13px}
+body[data-theme="A"] .controls .ctl.ctl-sm label{margin-bottom:6px}
+body[data-theme="A"] .controls .ctl.ctl-lg{margin-bottom:24px}
+body[data-theme="A"] .controls .ctl.ctl-lg label{margin-bottom:10px}
+body[data-theme="A"] .controls .seg button{padding:12px 0}
+body[data-theme="A"] .group-mode{padding:18px 18px 14px;margin-bottom:28px}
+body[data-theme="A"] .group-mode .group-h{margin-bottom:14px}
+body[data-theme="A"] .group-mode .seg button{padding:15px 32px}
+body[data-theme="A"] .custom-rows{margin-top:14px;padding:16px 16px 8px}
+body[data-theme="A"] .cr-row{margin-bottom:11px}
+/* 顶部：开仓价横幅更透气 */
+body[data-theme="A"] .hero{padding:20px 24px 12px;border-radius:8px}
+body[data-theme="A"] .hero-top{gap:14px;margin-bottom:8px}
+body[data-theme="A"] .hero-lab{margin-bottom:0}
+/* 判定条：左侧状态色条 + 更松的排版 */
+body[data-theme="A"] .verdict{
+  border-left:4px solid var(--ok);border-radius:8px;padding:18px 20px;margin-bottom:20px;
+}
+body[data-theme="A"] .verdict.warn{border-left-color:var(--warn)}
+body[data-theme="A"] .verdict.bad{border-left-color:var(--danger)}
+body[data-theme="A"] .verdict .t{font-size:16.5px;letter-spacing:.02em}
+body[data-theme="A"] .verdict .d{font-size:13px;margin-top:7px;line-height:1.65}
+/* 三个大数字：发丝网格改成独立卡片 */
+body[data-theme="A"] .bignums{
+  grid-template-columns:repeat(3,1fr);gap:14px;background:none;border:0;border-radius:0;
+  overflow:visible;margin-bottom:22px;
+}
+body[data-theme="A"] .bn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+body[data-theme="A"] .bn-l{font-size:10.5px;letter-spacing:.11em;margin-bottom:2px}
+body[data-theme="A"] .bn-v{font-size:27px;margin:8px 0 6px;line-height:1.05}
+body[data-theme="A"] .bn-s{font-size:12px;line-height:1.6}
+/* 右侧卡片与折叠区 */
+body[data-theme="A"] .card{padding:18px 20px;border-radius:8px}
+body[data-theme="A"] .card h3{margin-bottom:16px}
+body[data-theme="A"] .fold{margin-bottom:18px}
+body[data-theme="A"] .fold>summary{padding:10px 0;font-size:11px;letter-spacing:.12em}
+body[data-theme="A"] .visuals{margin-bottom:20px}
+body[data-theme="A"] .detail{padding:16px 18px;border-radius:8px}
+body[data-theme="A"] .tr-wrap{margin-top:14px}
+body[data-theme="A"] .notes{margin-top:30px;font-size:13px;line-height:1.85}
+body[data-theme="A"] .notes p{margin:0 0 12px}
+/* 左侧 K 线列 */
+body[data-theme="A"] .kl{padding:11px 11px 9px;margin-bottom:13px;border-radius:8px}
+body[data-theme="A"] .kl-head{padding-bottom:9px;margin-bottom:12px}
+body[data-theme="A"] .kl-s{margin-top:7px}
+/* 金字塔模式：编号牌换成朱红系 */
+body[data-mode="pyramid"][data-theme="A"] .controls .group-h::before{
+  color:var(--accent);background:rgba(216,69,43,.12);border-color:rgba(216,69,43,.34);
+}
+body[data-mode="pyramid"][data-theme="A"] .controls .group-h{letter-spacing:.06em}
+body[data-mode="pyramid"][data-theme="A"] .verdict{border-left:6px solid var(--accent)}
+body[data-mode="pyramid"][data-theme="A"] .bn{background:var(--panel)}
+
+/* ================= 价格阶梯提到第二列顶部 + 下单方式改横向 tab ================= */
+body[data-theme="A"] .card.ladder{grid-area:ladder}
+body[data-theme="B"] .card.ladder{grid-area:ladder}
+body[data-theme="A"] .card.ladder{padding:16px 20px 14px}
+/* 下单方式：紧凑横向 tab 条 */
+body[data-theme="A"] .group-mode{background:none;border:0;border-left:0;padding:0;margin-bottom:8px}
+body[data-theme="A"] .group-mode .group-h{margin-bottom:8px}
+body[data-theme="A"] .group-mode .ctl{margin-bottom:0}
+body[data-theme="A"] .group-mode .seg{
+  background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
+  display:flex;gap:18px;
+}
+body[data-theme="A"] .group-mode .seg button{
+  background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;
+  padding:6px 10px 7px;margin-left:-10px;font-size:13.5px;font-weight:600;
+  color:var(--muted);text-align:left;flex:none;
+}
+body[data-theme="A"] .group-mode .seg button:hover{color:var(--ink2)}
+body[data-theme="A"] .group-mode .seg button.on{
+  background:var(--tab-tint);color:var(--accent);border-bottom-color:var(--accent);font-weight:700;
+}
+body[data-theme="A"]{--tab-tint:rgba(242,166,90,.12)}
+body[data-mode="pyramid"][data-theme="A"]{--tab-tint:rgba(216,69,43,.12)}
+body[data-mode="pyramid"][data-theme="A"] .group-mode{background:none;border:0;border-left:0}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .seg{border-bottom-color:rgba(23,35,59,.28)}
+body[data-mode="pyramid"][data-theme="A"] .group-mode .seg button.on{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ================= 右栏流式侧栏 ================= */
+.side{display:contents}
+body[data-theme="A"] .side{
+  grid-area:side;display:flex;flex-direction:column;gap:16px;align-items:stretch;min-width:0;
+}
+body[data-theme="A"] .side > *{margin-bottom:0 !important}
+body[data-theme="A"] .side > .fold{margin-bottom:0}
+body[data-theme="C"] .side{display:flex;flex-direction:column;gap:14px;min-width:0}
+body[data-theme="C"] .side > *{margin-bottom:0}
+</style>
+</head>
+<body data-theme="A">
+<div class="app">
+
+  <aside class="klines" id="klines"></aside>
+
+  <div class="head">
+    <div class="brand">
+      <h1 id="title">下单风控预计算 <b>·</b> BTCUSDT 永续</h1>
+      <p id="subtitle">下单前把该算的算清楚：仓位规模、强平价与缓冲、止损止盈净盈亏、盈亏比、风险预算。拖动滑块实时重算，不满足风控条件直接拒绝并给出建议值。</p>
+    </div>
+    <div class="switch" id="switch">
+      <button data-theme="A" class="on">A 交易台</button>
+      <button data-theme="B">B 瑞士网格</button>
+      <button data-theme="C">C 决策卡</button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="hero-top">
+      <label class="hero-lab" for="open">开仓价</label>
+      <span class="hero-v" id="v_open">46,000</span>
+      <span class="hero-unit">USDT</span>
+      <span class="mode-badge" id="mode_badge">金字塔</span>
+      <span class="hero-msg" id="live_msg"></span>
+      <button class="btn" id="live">用实时价</button>
+      <button class="btn" id="reset">重置</button>
+    </div>
+    <input type="range" id="open" min="20000" max="90000" step="100" value="46000" aria-label="开仓价">
+    <div class="ticks" id="open_ticks" aria-hidden="true"></div>
+  </div>
+
+    <div class="card ladder">
+      <h3>价格阶梯</h3>
+      <svg id="ladder" viewBox="0 0 620 210" width="100%" style="display:block"></svg>
+      <div class="legend">
+        <span><i style="border-color:var(--c-entry)"></i><b id="lg_entry" style="font-weight:inherit">开仓</b></span>
+        <span><i style="border-color:var(--c-sl)"></i>止损</span>
+        <span><i style="border-color:var(--c-tp)"></i>止盈 / 保本</span>
+        <span><i style="border-color:var(--c-liq)"></i>强平</span>
+      </div>
+    </div>
+
+  <div class="controls">
+    <div class="group group-mode">
+      <div class="group-h">下单方式</div>
+      <div class="ctl">
+        <div class="seg" id="mode">
+          <button class="on" data-v="single">单笔</button>
+          <button data-v="pyramid">金字塔加仓</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="group" id="py_group" style="display:none">
+      <div class="group-h">加仓</div>
+      <div class="ctl ctl-sm"><label>笔数 <span class="v" id="v_n">4</span></label><input type="range" id="n" min="2" max="8" step="1" value="4"></div>
+      <div class="ctl">
+        <label>间隔口径</label>
+        <div class="seg" id="gapmode">
+          <button class="on" data-v="abs">等差金额</button>
+          <button data-v="pct">等差百分比</button>
+          <button data-v="custom">自定义</button>
+        </div>
+      </div>
+      <div class="ctl ctl-sm" id="gap_abs_wrap"><label>每笔间隔 <span class="v" id="v_gap">500</span></label><input type="range" id="gap" min="0" max="5000" step="50" value="500"></div>
+      <div class="ctl ctl-sm" id="gap_pct_wrap" style="display:none"><label>每笔间隔 <span class="v" id="v_gappct">1.0%</span></label><input type="range" id="gappct" min="0" max="0.1" step="0.001" value="0.01"></div>
+      <div class="ctl">
+        <label>仓位分配</label>
+        <div class="seg" id="qtymode">
+          <button class="on" data-v="grow">递增</button>
+          <button data-v="equal">等量</button>
+          <button data-v="equalMargin">等保证金</button>
+          <button data-v="custom">自定义</button>
+        </div>
+      </div>
+      <div class="ctl ctl-sm" id="grow_wrap"><label>每笔递增 <span class="v" id="v_grow">50%</span></label><input type="range" id="grow" min="0" max="2" step="0.05" value="0.5"></div>
+      <div class="custom-rows" id="custom_wrap" style="display:none">
+        <div class="cr-title">逐笔建仓</div>
+        <div class="cr-head"><span>#</span><span>开仓价 USDT</span><span>数量 BTC</span><span>名义价值</span></div>
+        <div class="cr-list" id="custom_list"></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-h">仓位</div>
+      <div class="ctl">
+        <label>方向</label>
+        <div class="seg" id="side">
+          <button class="on" data-v="long">多单 long</button>
+          <button data-v="short">空单 short</button>
+        </div>
+      </div>
+      <div class="ctl ctl-sm"><label><span id="lbl_margin">保证金 USDT</span> <span class="v" id="v_margin">1,000</span></label><input type="range" id="margin" min="50" max="20000" step="50" value="1000"></div>
+      <div class="ctl ctl-sm"><label>杠杆 <span class="v" id="v_lev">5x</span></label><input type="range" id="lev" min="1" max="150" step="1" value="5"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-h">止损止盈</div>
+      <div class="ctl">
+        <label>口径</label>
+        <div class="seg" id="slmode">
+          <button class="on" data-v="price">按价格幅度</button>
+          <button data-v="roi">按保证金收益率</button>
+        </div>
+      </div>
+      <div class="ctl ctl-lg"><label><span id="lbl_sl">止损（价格幅度）</span> <span class="v" id="v_sl">3.0%</span></label><input type="range" id="sl" min="0.005" max="0.5" step="0.005" value="0.03"></div>
+      <div class="ctl ctl-lg"><label><span id="lbl_tp">止盈（价格幅度）</span> <span class="v" id="v_tp">6.0%</span></label><input type="range" id="tp" min="0.005" max="1" step="0.005" value="0.06"></div>
+      <div class="row2">
+        <div class="ctl"><label class="small">或输入止损价</label><input type="number" id="sl_price" step="0.1"></div>
+        <div class="ctl"><label class="small">或输入止盈价</label><input type="number" id="tp_price" step="0.1"></div>
+      </div>
+    </div>
+
+    <details class="fold" data-fold="adv">
+      <summary><span class="lab">高级参数</span><span class="hint" id="adv_hint"></span></summary>
+      <div class="group" style="margin-top:10px">
+        <div class="group-h">成本</div>
+        <div class="ctl"><label>手续费率（单边） <span class="v" id="v_fee">0.050%</span></label><input type="range" id="fee" min="0" max="0.002" step="0.0001" value="0.0005"></div>
+        <div class="ctl"><label>资金费率（每 8 小时） <span class="v" id="v_fr">0.000%</span></label><input type="range" id="fr" min="-0.001" max="0.001" step="0.00005" value="0"></div>
+        <div class="ctl"><label>预计持仓时长（小时） <span class="v" id="v_hours">0</span></label><input type="range" id="hours" min="0" max="240" step="1" value="0"></div>
+      </div>
+      <div class="group" style="margin-bottom:0">
+        <div class="group-h">风控参数</div>
+        <div class="ctl">
+          <label>维持保证金率</label>
+          <select id="mmrmode">
+            <option value="auto">自动分层（BTCUSDT 8 档）</option>
+            <option value="manual">手动指定</option>
+          </select>
+        </div>
+        <div class="ctl" id="mmr_manual_wrap" style="display:none"><label>手动维持保证金率 <span class="v" id="v_mmr">0.40%</span></label><input type="range" id="mmr" min="0.001" max="0.12" step="0.0005" value="0.004"></div>
+        <div class="ctl"><label>强平缓冲 <span class="v" id="v_buf">5%</span></label><input type="range" id="buf" min="0" max="0.2" step="0.01" value="0.05"></div>
+        <div class="ctl"><label>单笔风险预算（占保证金） <span class="v" id="v_budget">20%</span></label><input type="range" id="budget" min="0.01" max="1" step="0.01" value="0.2"></div>
+        <div class="ctl" style="margin-bottom:0"><label>账户总权益 USDT <span class="v" id="v_equity">10,000</span></label><input type="range" id="equity" min="500" max="200000" step="500" value="10000"></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="side">
+  <div class="verdict ok" id="verdict">
+    <div class="gauge-wrap">
+      <svg class="gauge" viewBox="0 0 120 120">
+        <circle class="g-bg" cx="60" cy="60" r="52" stroke-width="10"/>
+        <circle class="g-fg" id="gauge_fg" cx="60" cy="60" r="52" stroke-width="10" transform="rotate(-90 60 60)"/>
+        <text class="gauge-txt" id="gauge_txt" x="60" y="66" text-anchor="middle" fill="currentColor">-</text>
+      </svg>
+    </div>
+    <div>
+      <div class="t" id="verdict_t">通过</div>
+      <div class="d" id="verdict_d"></div>
+    </div>
+  </div>
+
+  <div class="bignums">
+    <div class="bn"><span class="bn-l">强平价（含缓冲）</span><span class="bn-v" id="bn_liq">-</span><span class="bn-s" id="bn_liqs">-</span></div>
+    <div class="bn"><span class="bn-l">止损净盈亏</span><span class="bn-v" id="bn_sl">-</span><span class="bn-s" id="bn_sls">-</span></div>
+    <div class="bn"><span class="bn-l">净盈亏比</span><span class="bn-v" id="bn_rr">-</span><span class="bn-s" id="bn_rrs">-</span></div>
+    <div class="bn bn-risk"><span class="bn-l">风险预算占用</span><span class="bn-v" id="bn_risk">-</span><span class="bn-s" id="bn_risks">-</span></div>
+  </div>
+
+  <details class="fold visuals" data-fold="visuals" open>
+    <summary><span class="lab" id="vis_lab">图表</span><span class="hint" id="vis_hint">价格阶梯 · 盈亏敏感度</span></summary>
+    <div class="vgrid">
+    <div class="card curve">
+      <h3>盈亏敏感度（净收益率 vs 价格变动）</h3>
+      <svg id="curve" viewBox="0 0 620 220" width="100%" style="display:block"></svg>
+      <p class="small" style="margin:6px 0 0;opacity:.7">纵轴为净收益率（已扣手续费与资金费）。曲线跌破 0 即亏损区；强平点之后的盈亏在实际中不会发生。</p>
+    </div>
+    <div class="card pyvis" id="pyvis">
+      <div class="pyvis-head">
+        <h3>加仓推演 · 逐笔加仓如何拉低均价</h3>
+        <div class="pyvis-ctl">
+          <button class="btn" id="pv_play">播放</button>
+          <button class="btn" id="pv_reset">重置</button>
+        </div>
+      </div>
+      <svg id="pyvis_svg" viewBox="0 0 620 268" width="100%" style="display:block"></svg>
+      <div class="pyvis-read" id="pv_read"></div>
+      <p class="small pv-note">柱子高度 = 该笔加仓的数量，位置 = 该笔开仓价；绿色竖线是随加仓实时移动的加权均价，右侧小图是均价轨迹。价格越低的笔权重越大，均价被拉得越低。</p>
+    </div>
+    <div class="card meter">
+      <h3>风险预算</h3>
+      <div class="meter"><div class="fill" id="meter_fill"></div><div class="cap" id="meter_cap"></div></div>
+      <div class="small" id="meter_txt" style="opacity:.75"></div>
+    </div>
+    <ul class="warn-list" id="warns"></ul>
+    </div>
+  </details>
+
+  <details class="fold tranches" data-fold="tranches" open>
+    <summary><span class="lab">逐笔明细</span><span class="hint" id="tr_hint">4 笔</span></summary>
+    <div class="tr-wrap">
+      <table class="tr-table">
+        <thead><tr><th>#</th><th>开仓价</th><th>数量 BTC</th><th>名义价值</th><th>保证金</th><th>数量权重</th><th>到总止损</th></tr></thead>
+        <tbody id="tr_rows"></tbody>
+        <tfoot><tr><td colspan="2">合计</td><td id="tr_qty">-</td><td id="tr_notional">-</td><td id="tr_margin">-</td><td>100%</td><td id="tr_pnl">-</td></tr></tfoot>
+      </table>
+      <p class="small tr-note">直接改「开仓价」或「数量 BTC」会切到自定义口径；其余口径下这两列只读。</p>
+    </div>
+  </details>
+
+  <details class="fold detail" data-fold="detail" open>
+    <summary><span class="lab">计算明细</span><span class="hint" id="det_hint">16 项</span></summary>
+    <dl class="kv" style="margin-top:10px">
+      <dt>名义价值</dt><dd class="mono" id="o_notional">-</dd>
+      <dt>持仓数量</dt><dd class="mono" id="o_qty">-</dd>
+      <dt>加权均价</dt><dd class="mono" id="o_avg">-</dd>
+      <dt>投入保证金</dt><dd class="mono" id="o_margin">-</dd>
+      <dt>可下单数量</dt><dd class="mono" id="o_tqty">-</dd>
+      <dt id="dt_mmr">维持保证金</dt><dd class="mono" id="o_mmr">-</dd>
+      <dt>强平价（原始）</dt><dd class="mono" id="o_liq">-</dd>
+      <dt id="dt_liqb">强平价（含缓冲）</dt><dd class="mono" id="o_liqb">-</dd>
+      <dt>止损价</dt><dd class="mono" id="o_sl">-</dd>
+      <dt>止盈价</dt><dd class="mono" id="o_tp">-</dd>
+      <dt>保本价</dt><dd class="mono" id="o_be">-</dd>
+      <dt>止损净盈亏</dt><dd class="mono" id="o_slpnl">-</dd>
+      <dt>止盈净盈亏</dt><dd class="mono" id="o_tppnl">-</dd>
+      <dt>盈亏比</dt><dd class="mono" id="o_rr">-</dd>
+      <dt>资金费预估</dt><dd class="mono" id="o_fund">-</dd>
+      <dt>风险占账户</dt><dd class="mono" id="o_acct">-</dd>
+    </dl>
+    <div class="btn-row" style="margin-top:12px">
+      <button class="btn" id="copy">复制下单参数 JSON</button>
+      <span class="small" id="copy_msg" style="opacity:.7"></span>
+    </div>
+  </details>
+  </div>
+
+  <details class="fold notes" data-fold="notes">
+    <summary><span class="lab">口径与假设</span><span class="hint">逐仓 · USDT 保证金 · 未计滑点</span></summary>
+    <div style="margin-top:8px">
+      <p>保证金单位 USDT，逐仓（isolated），U 本位永续。名义价值 = 保证金 × 杠杆；手续费 = 开仓名义价值 × 费率 + 平仓名义价值 × 费率。强平价按 freqtrade 的逐仓口径推导：<span class="mono">liq = (开仓价 ∓ 保证金/数量) / (1 ∓ (维持保证金率 + 手续费率))</span>，并额外加缓冲 <span class="mono">|开仓价 − liq| × 缓冲比例</span>。</p>
+      <p>分层维持保证金取自 freqtrade 仓库内的 <span class="mono">binance_leverage_tiers.json</span>（BTCUSDT 共 8 档）。仓位越大，交易所允许的杠杆上限越低。<strong>未计入</strong>：标记价格偏离、强平手续费、滑点、部分成交。</p>
+      <p>资金费率按「名义价值 × 费率 × 持仓时长 / 8 小时」估算，正费率时多单支付、空单收取。计算全部在浏览器本地完成，不上传数据。本页只做下单前风险预计算，不构成投资建议。</p>
+    </div>
+  </details>
+
+</div>
+
+<script src="klines/klines.js"></script>
+<script>
+/* K 线截图列：由 scripts/render_klines.py 生成的 klines/klines.js 驱动。
+   截图文件缺失时整列留空，不影响其余功能。 */
+(function(){
+  var box = document.getElementById("klines");
+  var K = window.__KL;
+  if(!box || !K || !K.charts) return;
+  function money(v){ return Number(v).toLocaleString("en-US",{maximumFractionDigits:0}); }
+  function dev(c){ var d = (c.close - c.ema20) / c.ema20 * 100; return (d >= 0 ? "+" : "") + d.toFixed(1) + "%"; }
+  var h = '<div class="kl-head"><span>K 线 · EMA' + K.ema + '</span><span>' + K.stamp + '</span></div>';
+  K.charts.forEach(function(c){
+    h += '<figure class="kl">'
+      +  '<figcaption class="kl-h"><span><b>' + c.label + '</b> × ' + c.bars + '</span>'
+      +  '<span class="v">' + money(c.close) + '</span></figcaption>'
+      +  '<img src="klines/' + c.file + '?v=' + encodeURIComponent(K.stamp) + '" '
+      +  'width="340" height="168" alt="' + c.label + ' K 线叠加 EMA' + K.ema + '">'
+      +  '<div class="kl-s"><span>EMA' + K.ema + ' <i>' + money(c.ema20) + '</i></span>'
+      +  '<span>偏离 ' + dev(c) + '</span></div>'
+      +  '</figure>';
+  });
+  box.innerHTML = h;
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var TIERS = [
+    {min:0, max:300000, mmr:0.004, maxLev:150},
+    {min:300000, max:800000, mmr:0.005, maxLev:100},
+    {min:800000, max:3000000, mmr:0.0065, maxLev:75},
+    {min:3000000, max:12000000, mmr:0.01, maxLev:50},
+    {min:12000000, max:70000000, mmr:0.02, maxLev:25},
+    {min:70000000, max:100000000, mmr:0.025, maxLev:20},
+    {min:100000000, max:230000000, mmr:0.05, maxLev:10},
+    {min:230000000, max:480000000, mmr:0.1, maxLev:5}
+  ];
+  var QTY_STEP = 0.001;
+  var GAUGE_C = 2 * Math.PI * 52;
+  var st = {side:"long", slmode:"price", theme:"A", mode:"single", gapmode:"abs", qtymode:"grow"};
+  var py = {prices:[], qtys:[]};
+
+  function $(id){ return document.getElementById(id); }
+  function fmt(v, d){
+    if(v === null || v === undefined || !isFinite(v)) return "-";
+    return v.toLocaleString("en-US", {minimumFractionDigits:(d||0), maximumFractionDigits:(d||0)});
+  }
+  function pct(v, d){ return (v*100).toFixed(d === undefined ? 2 : d) + "%"; }
+
+  function params(){
+    return {
+      side: st.side, slmode: st.slmode, mode: st.mode,
+      gapmode: st.gapmode, qtymode: st.qtymode,
+      n: parseInt($("n").value, 10),
+      gap: parseFloat($("gap").value),
+      gappct: parseFloat($("gappct").value),
+      grow: parseFloat($("grow").value),
+      open: parseFloat($("open").value),
+      margin: parseFloat($("margin").value),
+      lev: parseFloat($("lev").value),
+      sl: parseFloat($("sl").value),
+      tp: parseFloat($("tp").value),
+      fee: parseFloat($("fee").value),
+      fr: parseFloat($("fr").value),
+      hours: parseFloat($("hours").value),
+      mmrmode: $("mmrmode").value,
+      mmrManual: parseFloat($("mmr").value),
+      buf: parseFloat($("buf").value),
+      budget: parseFloat($("budget").value),
+      equity: parseFloat($("equity").value)
+    };
+  }
+
+  function tierFor(notional){
+    for(var i=TIERS.length-1;i>=0;i--){ if(notional >= TIERS[i].min) return TIERS[i]; }
+    return TIERS[0];
+  }
+
+  function buildLegs(p){
+    if(p.mode !== "pyramid"){
+      return [{price:p.open, qty:(p.margin*p.lev)/p.open}];
+    }
+    var n = p.n, dir = p.side === "long" ? -1 : 1, i;
+    var prices = [];
+    if(p.gapmode === "custom" && py.prices.length === n){
+      prices = py.prices.slice();
+    } else {
+      for(i=0;i<n;i++){
+        prices.push(p.gapmode === "pct"
+          ? p.open*Math.pow(1 + dir*p.gappct, i)
+          : p.open + dir*p.gap*i);
+      }
+    }
+    for(i=0;i<n;i++){ if(!isFinite(prices[i]) || prices[i] <= 0) prices[i] = p.open; }
+
+    if(p.qtymode === "custom" && py.qtys.length === n){
+      var out = [];
+      for(i=0;i<n;i++) out.push({price:prices[i], qty:Math.max(0, py.qtys[i])});
+      return out;
+    }
+    var total = p.margin*p.lev, w = [], sum = 0;
+    for(i=0;i<n;i++){
+      var wi;
+      if(p.qtymode === "equal") wi = 1;
+      else if(p.qtymode === "equalMargin") wi = 1/prices[i];
+      else wi = Math.pow(1 + p.grow, i);
+      w.push(wi); sum += wi*prices[i];
+    }
+    var legs = [];
+    for(i=0;i<n;i++) legs.push({price:prices[i], qty: sum > 0 ? total*w[i]/sum : 0});
+    return legs;
+  }
+
+  function derive(p){
+    var legs = buildLegs(p);
+    var qty = 0, notional = 0, tqty = 0, i;
+    for(i=0;i<legs.length;i++){
+      var L = legs[i];
+      L.tqty = Math.floor(L.qty/QTY_STEP + 1e-9)*QTY_STEP;
+      qty += L.qty; notional += L.price*L.qty; tqty += L.tqty;
+    }
+    var entry = legs.length === 1 ? legs[0].price : (qty > 0 ? notional/qty : p.open);
+    var margin = (p.mode === "pyramid" && p.qtymode === "custom") ? notional/p.lev : p.margin;
+    var tier = tierFor(notional);
+    var mmr = p.mmrmode === "auto" ? tier.mmr : p.mmrManual;
+    var maxLev = p.mmrmode === "auto" ? tier.maxLev : null;
+
+    function pnl(price){
+      var gross = p.side === "long" ? qty*(price - entry) : qty*(entry - price);
+      var entryFee = notional * p.fee;
+      var exitFee = qty * price * p.fee;
+      var net = gross - entryFee - exitFee;
+      return {gross:gross, entryFee:entryFee, exitFee:exitFee, net:net, roi:net/margin};
+    }
+    function priceForRatio(r){
+      if(p.side === "long"){
+        return (margin*r + qty*entry + notional*p.fee) / (qty*(1 - p.fee));
+      }
+      return (qty*entry - notional*p.fee - margin*r) / (qty*(1 + p.fee));
+    }
+
+    var value = margin / qty;
+    var mmt = mmr + p.fee;
+    var liq = p.side === "long" ? (entry - value)/(1 - mmt) : (entry + value)/(1 + mmt);
+    if(liq < 0) liq = 0;
+    var buffer = Math.abs(entry - liq) * p.buf;
+    var liqB = p.side === "long" ? liq + buffer : liq - buffer;
+
+    var slPrice, tpPrice;
+    if(p.slmode === "price"){
+      slPrice = p.side === "long" ? entry*(1 - p.sl) : entry*(1 + p.sl);
+      tpPrice = p.side === "long" ? entry*(1 + p.tp) : entry*(1 - p.tp);
+    } else {
+      slPrice = priceForRatio(-p.sl);
+      tpPrice = priceForRatio(p.tp);
+    }
+
+    var periods = p.hours / 8;
+    var fundAbs = notional * Math.abs(p.fr) * periods;
+    var fundPnl = (p.side === "long" ? -1 : 1) * notional * p.fr * periods;
+
+    var slP = pnl(slPrice), tpP = pnl(tpPrice);
+    return {
+      legs:legs, entry:entry, margin:margin,
+      notional:notional, qty:qty, tier:tier, mmr:mmr, maxLev:maxLev,
+      tqty: tqty,
+      pnl:pnl, priceForRatio:priceForRatio,
+      liq:liq, liqB:liqB, slPrice:slPrice, tpPrice:tpPrice,
+      be: priceForRatio(0),
+      sl:slP, tp:tpP, fundAbs:fundAbs, fundPnl:fundPnl,
+      slNetIncl: slP.net + fundPnl, tpNetIncl: tpP.net + fundPnl
+    };
+  }
+
+  /* ---- 加仓推演 · 动态示意图 ---- */
+  var pv = {prog:0, playing:false, raf:null, t0:0, last:null};
+
+  function pvSmooth(t){ return t*t*(3-2*t); }
+  function pvFrac(i, prog){ return pvSmooth(Math.max(0, Math.min(1, prog - i))); }
+
+  function drawPyvis(){
+    var ctx = pv.last, svg = $("pyvis_svg");
+    if(!ctx || !svg) return;
+    var d = ctx.d, legs = d.legs, N = legs.length;
+    if(!N) return;
+    var prog = Math.max(0, Math.min(N, pv.prog));
+    var fr = [], qty = 0, wsum = 0, i;
+    for(i=0;i<N;i++){
+      var f = pvFrac(i, prog);
+      fr.push(f); qty += legs[i].qty*f; wsum += legs[i].price*legs[i].qty*f;
+    }
+    var avgNow = qty > 0 ? wsum/qty : legs[0].price;
+    var maxQty = d.qty > 0 ? d.qty : 1;
+
+    var L=48, R=428, T=34, B=178;
+    var lo=Infinity, hi=-Infinity;
+    for(i=0;i<N;i++){ if(legs[i].price<lo) lo=legs[i].price; if(legs[i].price>hi) hi=legs[i].price; }
+    var pad = (hi-lo)*0.12 || Math.abs(hi)*0.02 || 1;
+    lo -= pad; hi += pad;
+    function X(v){ return L + (R-L)*((v-lo)/(hi-lo)); }
+    function Y(v){ return B - (B-T)*(v/maxQty); }
+
+    var avgs = [], cq=0, cw=0;
+    for(i=0;i<N;i++){ cq += legs[i].qty; cw += legs[i].price*legs[i].qty; avgs.push(cq>0?cw/cq:legs[i].price); }
+    var TL=470, TR=604, TT=52, TB=150;
+    var aLo=Math.min.apply(null,avgs), aHi=Math.max.apply(null,avgs);
+    if(aHi-aLo < 1e-9) aHi = aLo + Math.max(1, aLo*0.001);
+    var aPad=(aHi-aLo)*0.2; aLo-=aPad; aHi+=aPad;
+    function AY(v){ return TB - (TB-TT)*((v-aLo)/(aHi-aLo)); }
+    function TX(k){ return N>1 ? TL + (TR-TL)*(k/(N-1)) : (TL+TR)/2; }
+
+    var P = [];
+    for(i=0;i<=2;i++){
+      var gy = Y(maxQty*i/2);
+      P.push('<line x1="'+L+'" y1="'+gy.toFixed(1)+'" x2="'+R+'" y2="'+gy.toFixed(1)+'" stroke="currentColor" stroke-opacity="0.10"/>');
+      P.push('<text x="'+(L-8)+'" y="'+(gy+3.5).toFixed(1)+'" text-anchor="end" font-size="9.5" fill="currentColor" fill-opacity="0.45">'+fmt(maxQty*i/2,3)+'</text>');
+    }
+    var slot = (R-L)/N, tops = [];
+    for(i=0;i<N;i++){
+      var cx = X(legs[i].price);
+      var bw = Math.min(slot*0.46, 15);
+      var fullH = (B-T)*(legs[i].qty/maxQty);
+      var hgt = fullH*fr[i];
+      P.push('<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+(B-fullH).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+fullH.toFixed(1)+'" fill="none" stroke="currentColor" stroke-opacity="0.20" stroke-dasharray="2 2"/>');
+      if(hgt > 0.5){
+        P.push('<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+(B-hgt).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hgt.toFixed(1)+'" fill="var(--accent)" fill-opacity="'+(0.5+0.45*fr[i]).toFixed(2)+'"/>');
+        P.push('<text x="'+cx.toFixed(1)+'" y="'+(B-hgt-6).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" fill-opacity="0.8">'+(i+1)+'</text>');
+        tops.push(cx.toFixed(1)+','+(B-hgt).toFixed(1));
+      }
+      var ly = 194 + (i%2)*13;
+      P.push('<line x1="'+cx.toFixed(1)+'" y1="'+(B+2)+'" x2="'+cx.toFixed(1)+'" y2="'+(B+7)+'" stroke="currentColor" stroke-opacity="0.4"/>');
+      P.push('<text x="'+cx.toFixed(1)+'" y="'+ly+'" text-anchor="middle" font-size="9.5" fill="currentColor" fill-opacity="0.62">'+fmt(legs[i].price,0)+'</text>');
+    }
+    if(tops.length > 1){
+      P.push('<polyline points="'+tops.join(' ')+'" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="4 3"/>');
+    }
+    P.push('<line x1="'+L+'" y1="'+B+'" x2="'+R+'" y2="'+B+'" stroke="currentColor" stroke-opacity="0.32"/>');
+    P.push('<text x="'+L+'" y="220" font-size="10" fill="currentColor" fill-opacity="0.5">开仓价 低 ← → 高</text>');
+    var ax = X(avgNow);
+    P.push('<line x1="'+ax.toFixed(1)+'" y1="'+(T-6)+'" x2="'+ax.toFixed(1)+'" y2="'+B+'" stroke="var(--ok)" stroke-width="1.6" stroke-dasharray="5 3"/>');
+    var lab = '均价 ' + fmt(avgNow,0), lw = lab.length*7.2 + 12;
+    var lx = Math.max(L, Math.min(R-lw, ax-lw/2));
+    P.push('<rect x="'+lx.toFixed(1)+'" y="'+(T-28)+'" width="'+lw.toFixed(1)+'" height="19" rx="3" fill="var(--ok)"/>');
+    P.push('<text x="'+(lx+lw/2).toFixed(1)+'" y="'+(T-14)+'" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ok-fg)">'+lab+'</text>');
+
+    P.push('<text x="'+TL+'" y="'+(TT-16)+'" font-size="10.5" fill="currentColor" fill-opacity="0.62">均价轨迹</text>');
+    P.push('<text x="'+TR+'" y="'+(TT-16)+'" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--ok)">'+fmt(avgNow,0)+'</text>');
+    var full = [];
+    for(i=0;i<N;i++) full.push(TX(i).toFixed(1)+','+AY(avgs[i]).toFixed(1));
+    P.push('<polyline points="'+full.join(' ')+'" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.2" stroke-dasharray="3 3"/>');
+    var solid = [], kDone = Math.min(N-1, Math.floor(prog));
+    for(i=0;i<=kDone;i++) solid.push(TX(i).toFixed(1)+','+AY(avgs[i]).toFixed(1));
+    if(solid.length > 1) P.push('<polyline points="'+solid.join(' ')+'" fill="none" stroke="var(--ok)" stroke-width="1.8"/>');
+    var dx = TX(Math.max(0, Math.min(N-1, prog-1))), dy = AY(avgNow);
+    P.push('<circle cx="'+dx.toFixed(1)+'" cy="'+dy.toFixed(1)+'" r="4.5" fill="var(--ok)"/>');
+    P.push('<text x="'+TL+'" y="'+(TB+16)+'" font-size="9.5" fill="currentColor" fill-opacity="0.5">第1笔</text>');
+    P.push('<text x="'+TR+'" y="'+(TB+16)+'" text-anchor="end" font-size="9.5" fill="currentColor" fill-opacity="0.5">第'+N+'笔</text>');
+    svg.innerHTML = P.join("");
+
+    var shown = 0;
+    for(i=0;i<N;i++) if(fr[i] > 0.99) shown++;
+    var delta = legs[0].price > 0 ? (avgNow - legs[0].price)/legs[0].price : 0;
+    $("pv_read").innerHTML =
+      '<div><span class="rl">已加仓</span><span class="rv">'+shown+'<small>/ '+N+' 笔</small></span></div>' +
+      '<div><span class="rl">持仓数量</span><span class="rv">'+qty.toFixed(4)+'<small>BTC</small></span></div>' +
+      '<div><span class="rl">加权均价</span><span class="rv">'+fmt(avgNow,2)+'</span></div>' +
+      '<div><span class="rl">较第1笔</span><span class="rv" style="color:'+(delta<0?'var(--ok)':(delta>0?'var(--danger)':'var(--muted)'))+'">'+(delta>=0?"+":"")+pct(delta,2)+'</span></div>';
+  }
+
+  function pvStop(){
+    pv.playing = false;
+    if(pv.raf){ cancelAnimationFrame(pv.raf); pv.raf = null; }
+  }
+
+  function pvPlay(){
+    if(!pv.last) return;
+    var N = pv.last.d.legs.length;
+    if(pv.playing){ pvStop(); $("pv_play").textContent = "播放"; return; }
+    if(pv.prog >= N - 0.001) pv.prog = 0;
+    pv.playing = true; pv.t0 = performance.now();
+    $("pv_play").textContent = "暂停";
+    var step = function(now){
+      if(!pv.playing) return;
+      pv.prog = Math.min(N, (now - pv.t0)/700);
+      drawPyvis();
+      if(pv.prog >= N){ pvStop(); $("pv_play").textContent = "重播"; return; }
+      pv.raf = requestAnimationFrame(step);
+    };
+    pv.raf = requestAnimationFrame(step);
+  }
+
+  function pvReset(){
+    pvStop(); pv.prog = 0;
+    $("pv_play").textContent = "播放";
+    drawPyvis();
+  }
+
+  function drawLadder(p, d){
+    var svg = $("ladder");
+    var pyr = (p.mode === "pyramid");
+    var W = 620, H = pyr ? 306 : 214, padL = 26, padR = 26, axisY = pyr ? 104 : 104;
+    var items = [
+      {v:d.liq, label:"强平(原始)", color:"var(--c-liq)"},
+      {v:d.liqB, label:"强平(含缓冲)", color:"var(--c-liq)"},
+      {v:d.slPrice, label:"止损", color:"var(--c-sl)"},
+      {v:d.entry, label: pyr ? "均价" : "开仓", color:"var(--c-entry)", key:true},
+      {v:d.be, label:"保本", color:"var(--c-tp)"},
+      {v:d.tpPrice, label:"止盈", color:"var(--c-tp)"}
+    ];
+    var vals = items.map(function(x){return x.v;}).filter(function(v){return isFinite(v) && v > 0;});
+    if(pyr){
+      for(var k=0;k<d.legs.length;k++){
+        if(isFinite(d.legs[k].price) && d.legs[k].price > 0) vals.push(d.legs[k].price);
+      }
+    }
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    var span = (mx - mn) || 1;
+    mn -= span*0.12; mx += span*0.12;
+    function X(v){ return padL + (W - padL - padR) * ((v - mn)/(mx - mn)); }
+
+    var parts = [];
+    parts.push('<line x1="'+padL+'" y1="'+axisY+'" x2="'+(W-padR)+'" y2="'+axisY+'" stroke="currentColor" stroke-opacity="0.30" stroke-width="2.5"/>');
+    parts.push('<text x="'+padL+'" y="'+(axisY-9)+'" font-size="11" fill="currentColor" fill-opacity="0.45">低</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(axisY-9)+'" text-anchor="end" font-size="11" fill="currentColor" fill-opacity="0.45">高</text>');
+
+    items.sort(function(a,b){ return a.v - b.v; });
+    var lastX = [-999,-999,-999,-999];
+    var yOff = pyr ? [-36, 40, -68] : [-34, 34, -60, 60];
+    for(var i=0;i<items.length;i++){
+      var it = items[i];
+      if(!isFinite(it.v) || it.v <= 0) continue;
+      var x = X(it.v);
+      var need = 98, best = 0, bestGap = -1e9;
+      for(var r=0;r<yOff.length;r++){
+        var gap = x - lastX[r];
+        if(gap > need){ best = r; bestGap = gap; break; }
+        if(gap > bestGap){ bestGap = gap; best = r; }
+      }
+      lastX[best] = x;
+      var up = yOff[best] < 0;
+      var anchor = axisY + yOff[best];
+      var numY = up ? anchor - 6 : anchor + 17;
+      var labY = up ? anchor - 23 : anchor + 34;
+      parts.push('<line x1="'+x.toFixed(1)+'" y1="'+axisY+'" x2="'+x.toFixed(1)+'" y2="'+anchor.toFixed(1)+'" style="stroke:'+it.color+'" stroke-width="1.4" stroke-dasharray="3 3" stroke-opacity="0.85"/>');
+      parts.push('<circle cx="'+x.toFixed(1)+'" cy="'+axisY+'" r="5.5" style="fill:'+it.color+';stroke:var(--chart-bg);stroke-width:2"/>');
+      parts.push('<text x="'+x.toFixed(1)+'" y="'+labY.toFixed(1)+'" text-anchor="middle" font-size="12.5" font-weight="700" style="fill:'+it.color+';paint-order:stroke;stroke:var(--chart-bg);stroke-width:3.5px;stroke-linejoin:round">'+it.label+'</text>');
+      var num = fmt(it.v,0);
+      if(it.key){
+        var nw = num.length*9 + 18;
+        parts.push('<rect x="'+(x-nw/2).toFixed(1)+'" y="'+(numY-14)+'" width="'+nw.toFixed(1)+'" height="20" rx="3" style="fill:var(--accent)"/>');
+        parts.push('<text x="'+x.toFixed(1)+'" y="'+numY+'" text-anchor="middle" font-size="14.5" font-weight="700" style="fill:var(--on-accent)">'+num+'</text>');
+      }else{
+        parts.push('<text x="'+x.toFixed(1)+'" y="'+numY+'" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--chart-ink);paint-order:stroke;stroke:var(--chart-bg);stroke-width:4px;stroke-linejoin:round">'+num+'</text>');
+      }
+    }
+
+    if(pyr){
+      var lp = [];
+      for(var q=0;q<d.legs.length;q++){
+        if(isFinite(d.legs[q].price) && d.legs[q].price > 0) lp.push(d.legs[q].price);
+      }
+      if(lp.length){
+        var lLo = Math.min.apply(null, lp), lHi = Math.max.apply(null, lp);
+        var lSpan = (lHi - lLo) || Math.max(1, lHi*0.01);
+        lLo -= lSpan*0.10; lHi += lSpan*0.10;
+        function LX(v){ return padL + (W - padL - padR) * ((v - lLo)/(lHi - lLo)); }
+        var divY = axisY + 92, stripAxis = divY + 16, cy = divY + 40;
+        parts.push('<line x1="'+padL+'" y1="'+divY+'" x2="'+(W-padR)+'" y2="'+divY+'" stroke="currentColor" stroke-opacity="0.16"/>');
+        parts.push('<text x="'+padL+'" y="'+(divY-8)+'" font-size="11" fill="currentColor" fill-opacity="0.55">加仓点</text>');
+        parts.push('<line x1="'+padL+'" y1="'+stripAxis+'" x2="'+(W-padR)+'" y2="'+stripAxis+'" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"/>');
+        parts.push('<text x="'+padL+'" y="'+(stripAxis-5)+'" font-size="9.5" fill="currentColor" fill-opacity="0.42">低</text>');
+        parts.push('<text x="'+(W-padR)+'" y="'+(stripAxis-5)+'" text-anchor="end" font-size="9.5" fill="currentColor" fill-opacity="0.42">高</text>');
+        var maxLq = 0;
+        for(var qq=0;qq<d.legs.length;qq++){ if(d.legs[qq].qty > maxLq) maxLq = d.legs[qq].qty; }
+        var lastLx = -999, row = 0;
+        for(var q2=0;q2<d.legs.length;q2++){
+          var lg = d.legs[q2];
+          if(!isFinite(lg.price) || lg.price <= 0) continue;
+          var lx = LX(lg.price);
+          row = Math.abs(lx - lastLx) < 52 ? 1 - row : 0;
+          lastLx = lx;
+          var lr = 7 + 6*(maxLq > 0 ? lg.qty/maxLq : 0);
+          var lfs = 10 + (lr-7)*0.45;
+          parts.push('<line x1="'+lx.toFixed(1)+'" y1="'+stripAxis+'" x2="'+lx.toFixed(1)+'" y2="'+(cy-lr-1).toFixed(1)+'" style="stroke:var(--accent)" stroke-width="1.2" stroke-dasharray="2 2" stroke-opacity="0.6"/>');
+          parts.push('<circle cx="'+lx.toFixed(1)+'" cy="'+cy+'" r="'+lr.toFixed(1)+'" style="fill:var(--accent);stroke:var(--chart-bg);stroke-width="2"/>');
+          parts.push('<text x="'+lx.toFixed(1)+'" y="'+(cy+lfs*0.36).toFixed(1)+'" text-anchor="middle" font-size="'+lfs.toFixed(1)+'" font-weight="700" style="fill:var(--on-accent)">'+String(q2+1)+'</text>');
+          var py2 = cy + 24 + row*19;
+          parts.push('<text x="'+lx.toFixed(1)+'" y="'+py2.toFixed(1)+'" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--chart-ink);paint-order:stroke;stroke:var(--chart-bg);stroke-width:4px;stroke-linejoin:round">'+fmt(lg.price,0)+'</text>');
+          var qy2 = py2 + 15;
+          parts.push('<text x="'+lx.toFixed(1)+'" y="'+qy2.toFixed(1)+'" text-anchor="middle" font-size="10.5" style="fill:var(--chart-ink);fill-opacity:0.62">'+lg.qty.toFixed(4)+' BTC</text>');
+        }
+      }
+    }
+    svg.setAttribute("viewBox", "0 0 "+W+" "+H);
+    svg.innerHTML = parts.join("");
+    var le = $("lg_entry");
+    if(le) le.textContent = pyr ? "均价" : "开仓";
+  }
+
+  function drawCurve(p, d){
+    var svg = $("curve");
+    var W=620, H=220, padL=52, padR=16, padT=14, padB=28;
+    var base = d.entry;
+    var xmin = Math.min(-0.15, (d.liqB - base)/base, (d.slPrice - base)/base);
+    var xmax = Math.max(0.15, (d.tpPrice - base)/base);
+    xmin = Math.max(xmin, -0.95); xmax = Math.min(xmax, 3);
+    var ys = [], pts = [], N = 120;
+    for(var i=0;i<=N;i++){
+      var ch = xmin + (xmax - xmin)*i/N;
+      var price = base*(1+ch);
+      var v = d.pnl(price).roi + d.fundPnl/d.margin;
+      pts.push({ch:ch, y:v});
+      ys.push(v);
+    }
+    var ymin = Math.min.apply(null, ys), ymax = Math.max.apply(null, ys);
+    if(ymin === ymax){ ymin -= 1; ymax += 1; }
+    var pad = (ymax - ymin)*0.08;
+    ymin -= pad; ymax += pad;
+    function X(c){ return padL + (W - padL - padR)*((c - xmin)/(xmax - xmin)); }
+    function Y(v){ return padT + (H - padT - padB)*(1 - (v - ymin)/(ymax - ymin)); }
+
+    var parts = [];
+    for(var g=0; g<=4; g++){
+      var gv = ymin + (ymax - ymin)*g/4;
+      var gy = Y(gv).toFixed(1);
+      parts.push('<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="currentColor" stroke-opacity="0.08"/>');
+      parts.push('<text x="'+(padL-6)+'" y="'+(parseFloat(gy)+4)+'" text-anchor="end" font-size="10.5" fill="currentColor" fill-opacity="0.55">'+pct(gv,0)+'</text>');
+    }
+    var zeroY = Y(0);
+    parts.push('<line x1="'+padL+'" y1="'+zeroY.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+zeroY.toFixed(1)+'" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>');
+    var path = "";
+    for(var k=0;k<pts.length;k++){
+      path += (k===0?"M":"L") + X(pts[k].ch).toFixed(1) + " " + Y(pts[k].y).toFixed(1) + " ";
+    }
+    parts.push('<path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.8"/>');
+    var marks = [
+      {c:(d.slPrice - base)/base, label:"止损", color:"var(--c-sl)"},
+      {c:(d.tpPrice - base)/base, label:"止盈", color:"var(--c-tp)"},
+      {c:(d.liqB - base)/base, label:"强平", color:"var(--c-liq)"}
+    ];
+    for(var m=0;m<marks.length;m++){
+      var mk = marks[m];
+      if(mk.c < xmin || mk.c > xmax) continue;
+      var price2 = base*(1+mk.c);
+      var y = d.pnl(price2).roi + d.fundPnl/d.margin;
+      var mx = X(mk.c).toFixed(1), my = Y(y).toFixed(1);
+      parts.push('<circle cx="'+mx+'" cy="'+my+'" r="4" style="fill:'+mk.color+'"/>');
+      parts.push('<text x="'+mx+'" y="'+(parseFloat(my)-9)+'" text-anchor="middle" font-size="10.5" style="fill:'+mk.color+'" font-weight="600">'+mk.label+'</text>');
+    }
+    parts.push('<text x="'+padL+'" y="'+(H-8)+'" font-size="10.5" fill="currentColor" fill-opacity="0.55">'+pct(xmin,0)+'</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(H-8)+'" text-anchor="end" font-size="10.5" fill="currentColor" fill-opacity="0.55">'+pct(xmax,0)+'</text>');
+    svg.innerHTML = parts.join("");
+  }
+
+  function renderTranches(p, d){
+    var fold = document.querySelector("details.tranches");
+    if(p.mode !== "pyramid"){ fold.style.display = "none"; return; }
+    fold.style.display = "";
+    var act = document.activeElement;
+    var keepI = act && act.dataset && act.dataset.i !== undefined ? act.dataset.i : null;
+    var keepF = act && act.dataset && act.dataset.f !== undefined ? act.dataset.f : null;
+
+    var roPrice = p.gapmode !== "custom", roQty = p.qtymode !== "custom";
+    var rows = [], totalPnl = 0;
+    for(var i=0;i<d.legs.length;i++){
+      var L = d.legs[i];
+      var gross = p.side === "long" ? L.qty*(d.slPrice - L.price) : L.qty*(L.price - d.slPrice);
+      var fee = L.price*L.qty*p.fee + d.slPrice*L.qty*p.fee;
+      var fund = (p.side === "long" ? -1 : 1) * (L.price*L.qty) * p.fr * (p.hours/8);
+      var net = gross - fee + fund;
+      totalPnl += net;
+      rows.push(
+        '<tr><td>' + (i+1) + '</td>' +
+        '<td><input type="number" step="1" data-i="' + i + '" data-f="p" value="' + L.price.toFixed(2) + '"' + (roPrice ? " readonly" : "") + '></td>' +
+        '<td><input type="number" step="0.001" min="0" data-i="' + i + '" data-f="q" value="' + L.qty.toFixed(4) + '"' + (roQty ? " readonly" : "") + '></td>' +
+        '<td>' + fmt(L.price*L.qty,2) + '</td>' +
+        '<td>' + fmt(L.price*L.qty/p.lev,2) + '</td>' +
+        '<td>' + pct(d.qty > 0 ? L.qty/d.qty : 0,1) + '</td>' +
+        '<td class="' + (net < 0 ? "bad" : "hl") + '">' + (net >= 0 ? "+" : "") + fmt(net,2) + '</td></tr>'
+      );
+    }
+    $("tr_rows").innerHTML = rows.join("");
+    $("tr_qty").textContent = d.qty.toFixed(4);
+    $("tr_notional").textContent = fmt(d.notional,2);
+    $("tr_margin").textContent = fmt(d.margin,2);
+    $("tr_pnl").textContent = (totalPnl >= 0 ? "+" : "") + fmt(totalPnl,2);
+    $("tr_pnl").className = totalPnl < 0 ? "bad" : "hl";
+    $("tr_hint").textContent = d.legs.length + " 笔 · 均价 " + fmt(d.entry,2);
+
+    if(keepI !== null){
+      var el = $("tr_rows").querySelector('input[data-i="' + keepI + '"][data-f="' + keepF + '"]');
+      if(el){ el.focus(); }
+    }
+  }
+
+  function render(){
+    var p = params();
+    var d = derive(p);
+
+    $("lbl_sl").textContent = p.slmode === "price" ? "止损（价格幅度）" : "止损（保证金收益率）";
+    $("lbl_tp").textContent = p.slmode === "price" ? "止盈（价格幅度）" : "止盈（保证金收益率）";
+    $("v_open").textContent = fmt(p.open,0);
+    var openEl = $("open");
+    openEl.style.setProperty("--p", ((p.open - parseFloat(openEl.min))/(parseFloat(openEl.max) - parseFloat(openEl.min))).toFixed(4));
+    var isPy = p.mode === "pyramid";
+    document.body.setAttribute("data-mode", p.mode);
+    $("mode_badge").textContent = "金字塔 · " + p.n + " 笔";
+    document.querySelector(".hero-lab").textContent = isPy ? "首笔开仓价" : "开仓价";
+    var customQty = isPy && p.qtymode === "custom";
+    $("lbl_margin").textContent = isPy ? (customQty ? "总保证金（由数量决定）" : "总保证金 USDT") : "保证金 USDT";
+    $("margin").disabled = customQty;
+    $("py_group").style.display = isPy ? "block" : "none";
+    $("gap_abs_wrap").style.display = (isPy && p.gapmode === "abs") ? "block" : "none";
+    $("gap_pct_wrap").style.display = (isPy && p.gapmode === "pct") ? "block" : "none";
+    $("grow_wrap").style.display = (isPy && p.qtymode === "grow") ? "block" : "none";
+    renderCustomRows(p, d);
+    $("v_n").textContent = p.n;
+    $("v_gap").textContent = fmt(p.gap,0);
+    $("v_gappct").textContent = pct(p.gappct,1);
+    $("v_grow").textContent = pct(p.grow,0);
+    $("v_margin").textContent = fmt(d.margin,0);
+    $("v_lev").textContent = p.lev + "x";
+    $("v_sl").textContent = pct(p.sl,1);
+    $("v_tp").textContent = pct(p.tp,1);
+    $("v_fee").textContent = pct(p.fee,3);
+    $("v_fr").textContent = pct(p.fr,3);
+    $("v_hours").textContent = p.hours;
+    $("v_buf").textContent = pct(p.buf,0);
+    $("v_budget").textContent = pct(p.budget,0);
+    $("v_equity").textContent = fmt(p.equity,0);
+    $("v_mmr").textContent = pct(p.mmrManual,2);
+    $("mmr_manual_wrap").style.display = p.mmrmode === "manual" ? "block" : "none";
+    $("adv_hint").textContent = "手续费 " + pct(p.fee,3) + " · 缓冲 " + pct(p.buf,0) + " · 预算 " + pct(p.budget,0);
+
+    if(document.activeElement !== $("sl_price")) $("sl_price").value = d.slPrice.toFixed(2);
+    if(document.activeElement !== $("tp_price")) $("tp_price").value = d.tpPrice.toFixed(2);
+
+    var warns = [];
+    var rejects = 0;
+    if(d.maxLev !== null && p.lev > d.maxLev){
+      rejects++;
+      warns.push({t:"bad", s:"杠杆 " + p.lev + "x 超过该名义价值档位允许的上限 " + d.maxLev + "x，交易所会拒绝下单。建议杠杆 ≤ " + d.maxLev + "x。"});
+    }
+    var slBeyondLiq = p.side === "long" ? d.slPrice <= d.liqB : d.slPrice >= d.liqB;
+    if(slBeyondLiq){
+      rejects++;
+      warns.push({t:"bad", s:"止损价 " + fmt(d.slPrice,2) + " 在强平价（含缓冲）" + fmt(d.liqB,2) + " 的不利一侧：强平会先于止损触发，这个止损等于没设。"});
+    }
+    var lossRatio = Math.abs(d.slNetIncl)/d.margin;
+    if(lossRatio > p.budget){
+      rejects++;
+      var sugMargin = d.margin * p.budget / lossRatio;
+      warns.push({t:"bad", s:"止损净亏损占保证金 " + pct(lossRatio,1) + "，超过风险预算 " + pct(p.budget,0) + "。按当前杠杆与止损位，建议保证金 ≤ " + fmt(sugMargin,0) + " USDT。"});
+    }
+    var rrGross = d.sl.gross !== 0 ? d.tp.gross/Math.abs(d.sl.gross) : null;
+    var rrNet = d.slNetIncl < 0 && d.tpNetIncl > 0 ? d.tpNetIncl/Math.abs(d.slNetIncl) : null;
+    if(rrNet !== null && rrNet < 1){
+      warns.push({t:"w", s:"净盈亏比 " + rrNet.toFixed(2) + " : 1 小于 1，扣完手续费后盈利空间小于亏损空间。"});
+    }
+    var liqDist = Math.abs(d.liqB - d.entry)/d.entry;
+    if(!slBeyondLiq && liqDist < 0.02){
+      warns.push({t:"w", s:"强平价离均价仅 " + pct(liqDist,2) + "，轻微波动就可能被强平。"});
+    }
+    var roundLoss = d.notional > 0 ? (d.notional - d.tqty*d.entry)/d.notional : 0;
+    if(roundLoss > 0.01){
+      warns.push({t:"w", s:"按下单精度 " + QTY_STEP + " 向下取整后，实际名义价值 " + fmt(d.tqty*d.entry,2) + " USDT，比理论值少 " + pct(roundLoss,2) + "。"});
+    }
+    if(p.mode === "pyramid"){
+      var lastLeg = d.legs[d.legs.length-1].price;
+      var stopInside = p.side === "long" ? (d.slPrice > lastLeg) : (d.slPrice < lastLeg);
+      if(stopInside){
+        warns.push({t:"i", s:"止损价 " + fmt(d.slPrice,2) + " 落在加仓区间内：最后一笔开仓价 " + fmt(lastLeg,2) + " 在止损时仍为浮亏，逐笔明细里能看到各笔贡献。"});
+      }
+    }
+    if(p.fee === 0){
+      warns.push({t:"i", s:"手续费率设为 0，盈亏与强平价都会偏乐观。"});
+    }
+    if(p.hours > 0 && p.fr === 0){
+      warns.push({t:"i", s:"已设置持仓时长但资金费率为 0，未计入持仓成本。"});
+    }
+
+    var verdict = rejects > 0 ? "bad" : (warns.some(function(x){return x.t === "w";}) ? "warn" : "ok");
+    var vEl = $("verdict");
+    vEl.className = "verdict " + verdict;
+    $("verdict_t").textContent = verdict === "bad" ? "拒绝下单 · " + rejects + " 项风控不通过" : (verdict === "warn" ? "可下单 · 有警告" : "通过 · 可下单");
+    $("verdict_d").textContent = verdict === "bad"
+      ? "存在硬性风控条件不满足，请按下方建议调整后再下单。"
+      : (verdict === "warn" ? "没有硬性违规，但有需要确认的风险点。" : "仓位、强平距离、风险预算与盈亏比均在可接受范围。");
+
+    $("warns").innerHTML = warns.length ? warns.map(function(x){
+      return '<li class="' + (x.t === "bad" ? "" : x.t) + '">' + x.s + '</li>';
+    }).join("") : '<li class="i">没有需要提示的风险项。</li>';
+
+    var fillPct = Math.min(1, lossRatio);
+    $("meter_fill").style.width = (fillPct*100).toFixed(1) + "%";
+    $("meter_fill").style.background = lossRatio > p.budget ? "var(--danger)" : "var(--ok)";
+    $("meter_cap").style.left = (Math.min(1,p.budget)*100).toFixed(1) + "%";
+    $("meter_txt").textContent = "止损净亏损占保证金 " + pct(lossRatio,2) + "（预算上限 " + pct(p.budget,0) + "）";
+
+    var gaugeRatio = Math.min(1, lossRatio/p.budget);
+    $("gauge_fg").setAttribute("stroke-dasharray", GAUGE_C.toFixed(1));
+    $("gauge_fg").setAttribute("stroke-dashoffset", (GAUGE_C*(1 - gaugeRatio)).toFixed(1));
+    $("gauge_fg").style.stroke = verdict === "bad" ? "var(--danger)" : (verdict === "warn" ? "var(--warn)" : "var(--ok)");
+    $("gauge_txt").textContent = pct(lossRatio,0);
+
+    $("bn_liq").textContent = fmt(d.liqB,0);
+    $("bn_liqs").textContent = "距均价 " + pct((d.liqB - d.entry)/d.entry,1) + " · 原始 " + fmt(d.liq,0);
+    $("bn_sl").textContent = (d.slNetIncl >= 0 ? "+" : "") + fmt(d.slNetIncl,0);
+    $("bn_sl").className = "bn-v " + (d.slNetIncl < 0 ? "bad" : "hl");
+    $("bn_sls").textContent = "占保证金 " + pct(d.slNetIncl/d.margin,1) + " · 止损价 " + fmt(d.slPrice,0);
+    $("bn_rr").textContent = rrNet !== null ? rrNet.toFixed(2) : "-";
+    $("bn_rrs").textContent = "止盈 " + (d.tpNetIncl >= 0 ? "+" : "") + fmt(d.tpNetIncl,0) + " · 毛 " + (rrGross !== null ? rrGross.toFixed(2) : "-");
+    $("bn_risk").textContent = pct(lossRatio,1);
+    $("bn_risk").className = "bn-v " + (lossRatio > p.budget ? "bad" : "hl");
+    $("bn_risks").textContent = "预算 " + pct(p.budget,0) + " · 占账户 " + pct(Math.abs(d.slNetIncl)/p.equity,2);
+
+    $("o_notional").textContent = fmt(d.notional,2) + " USDT";
+    $("o_qty").textContent = d.qty.toFixed(6) + " BTC";
+    $("o_avg").innerHTML = fmt(d.entry,2) + (p.mode === "pyramid" ? '<span class="sub">' + d.legs.length + ' 笔加权</span>' : '<span class="sub">单笔</span>');
+    $("o_margin").innerHTML = fmt(d.margin,2) + ' USDT<span class="sub">杠杆 ' + p.lev + 'x</span>';
+    $("o_tqty").innerHTML = d.tqty.toFixed(3) + ' BTC<span class="sub">对应 ' + fmt(d.tqty*d.entry,2) + ' USDT</span>';
+    $("o_mmr").innerHTML = pct(d.mmr,2) + (d.maxLev !== null ? '<span class="sub">档位上限 ' + d.maxLev + 'x</span>' : '<span class="sub">手动指定</span>');
+    $("o_liq").innerHTML = fmt(d.liq,2) + '<span class="sub">距均价 ' + pct((d.liq - d.entry)/d.entry,2) + '</span>';
+    $("o_liqb").innerHTML = fmt(d.liqB,2) + '<span class="sub">距均价 ' + pct((d.liqB - d.entry)/d.entry,2) + '</span>';
+    $("o_sl").innerHTML = fmt(d.slPrice,2) + '<span class="sub">距均价 ' + pct((d.slPrice - d.entry)/d.entry,2) + '</span>';
+    $("o_tp").innerHTML = fmt(d.tpPrice,2) + '<span class="sub">距均价 ' + pct((d.tpPrice - d.entry)/d.entry,2) + '</span>';
+    $("o_be").textContent = fmt(d.be,2);
+    $("o_slpnl").innerHTML = '<span class="' + (d.slNetIncl < 0 ? "bad" : "hl") + '">' + fmt(d.slNetIncl,2) + ' USDT</span><span class="sub">占保证金 ' + pct(d.slNetIncl/d.margin,2) + '</span>';
+    $("o_tppnl").innerHTML = '<span class="' + (d.tpNetIncl > 0 ? "hl" : "bad") + '">' + fmt(d.tpNetIncl,2) + ' USDT</span><span class="sub">占保证金 ' + pct(d.tpNetIncl/d.margin,2) + '</span>';
+    $("o_rr").innerHTML = (rrNet !== null ? rrNet.toFixed(2) + " : 1" : "-") + '<span class="sub">毛 ' + (rrGross !== null ? rrGross.toFixed(2) : "-") + " : 1</span>";
+    $("o_fund").innerHTML = (p.hours > 0 && p.fr !== 0 ? (d.fundPnl >= 0 ? "+" : "") + fmt(d.fundPnl,2) + " USDT" : "未计入") + '<span class="sub">' + (p.hours > 0 && p.fr !== 0 ? p.hours + " 小时 × " + pct(p.fr,3) + "/8h" : "费率为 0 或时长为 0") + '</span>';
+    $("o_acct").innerHTML = pct(Math.abs(d.slNetIncl)/p.equity,2) + '<span class="sub">账户权益 ' + fmt(p.equity,0) + ' USDT</span>';
+
+    var dts = document.querySelectorAll(".detail .kv dt"), dn = 0;
+    for(var di=0;di<dts.length;di++){ if(dts[di].offsetParent !== null) dn++; }
+    $("det_hint").textContent = dn + " 项";
+    var vis = [], cards = document.querySelectorAll(".vgrid .card.curve,.vgrid .card.pyvis");
+    for(var ci=0;ci<cards.length;ci++){
+      if(cards[ci].offsetParent !== null){
+        var hh = cards[ci].querySelector("h3");
+        if(hh) vis.push(hh.textContent.trim().split("（")[0]);
+      }
+    }
+    $("vis_hint").textContent = vis.join(" · ");
+    var lab = $("vis_lab");
+    if(lab) lab.textContent = vis.length ? (p.mode === "pyramid" ? "推演" : "图表") : "风险提示";
+
+    drawLadder(p, d);
+    drawCurve(p, d);
+    renderTranches(p, d);
+    if(p.mode === "pyramid"){
+      pv.last = {p:p, d:d};
+      if(!pv.playing) pv.prog = d.legs.length;
+      drawPyvis();
+    }
+
+    st.last = {p:p, d:d, verdict:verdict, rejects:rejects, warns:warns};
+  }
+
+  function setSeg(id, val){
+    var btns = $(id).querySelectorAll("button");
+    for(var i=0;i<btns.length;i++){ btns[i].className = (btns[i].getAttribute("data-v") === val) ? "on" : ""; }
+  }
+
+  var FOLDS = {
+    A: {adv:false, visuals:true, tranches:true, detail:true, notes:false},
+    B: {adv:true,  visuals:true, tranches:true, detail:true, notes:false},
+    C: {adv:false, visuals:true, tranches:true, detail:false, notes:false}
+  };
+  function applyTheme(t){
+    st.theme = t;
+    document.body.setAttribute("data-theme", t);
+    var btns = $("switch").querySelectorAll("button");
+    for(var i=0;i<btns.length;i++){ btns[i].className = (btns[i].getAttribute("data-theme") === t) ? "on" : ""; }
+    var folds = document.querySelectorAll("details.fold");
+    for(var j=0;j<folds.length;j++){
+      var key = folds[j].getAttribute("data-fold");
+      if(FOLDS[t][key] !== undefined) folds[j].open = FOLDS[t][key];
+    }
+    render();
+  }
+
+  $("switch").addEventListener("click", function(e){
+    var t = e.target.getAttribute && e.target.getAttribute("data-theme");
+    if(t) applyTheme(t);
+  });
+  $("side").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    st.side = v; setSeg("side", v); render();
+  });
+  $("slmode").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    st.slmode = v; setSeg("slmode", v); render();
+  });
+  $("pv_play").addEventListener("click", function(){ pvPlay(); });
+  $("pv_reset").addEventListener("click", function(){ pvReset(); });
+  $("mode").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    st.mode = v; setSeg("mode", v); render();
+    if(v === "pyramid"){ pv.prog = 0; pvPlay(); } else { pvStop(); }
+  });
+  $("gapmode").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    if(v === "custom" && py.prices.length !== parseInt($("n").value,10)) seedCustom("p");
+    st.gapmode = v; setSeg("gapmode", v); render();
+  });
+  $("qtymode").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    if(v === "custom" && py.qtys.length !== parseInt($("n").value,10)) seedCustom("q");
+    st.qtymode = v; setSeg("qtymode", v); render();
+  });
+
+  /* ---- 自定义口径：逐笔手填（价格 | 数量 两列一一对应） ---- */
+  var crSig = "";
+
+  function renderCustomRows(p, d){
+    var isPy = p.mode === "pyramid";
+    var gapC = isPy && p.gapmode === "custom";
+    var qtyC = isPy && p.qtymode === "custom";
+    $("custom_wrap").style.display = (gapC || qtyC) ? "block" : "none";
+    if(!gapC && !qtyC) return;
+    buildCustomRows(d.legs, gapC, qtyC);
+  }
+
+  function buildCustomRows(legs, gapC, qtyC){
+    var list = $("custom_list");
+    var sig = legs.length + "|" + (gapC?1:0) + (qtyC?1:0);
+    if(crSig !== sig){
+      var html = "";
+      for(var i=0;i<legs.length;i++){
+        html += '<div class="cr-row">'
+          + '<span class="cr-i">'+(i+1)+'</span>'
+          + '<input class="cr-p" type="number" step="1" min="0" data-k="p" data-i="'+i+'"'+(gapC ? "" : " readonly")+'>'
+          + '<input class="cr-q" type="number" step="0.0001" min="0" data-k="q" data-i="'+i+'"'+(qtyC ? "" : " readonly")+'>'
+          + '<span class="cr-n" data-i="'+i+'"></span>'
+          + '</div>';
+      }
+      list.innerHTML = html;
+      crSig = sig;
+    }
+    var ps = list.querySelectorAll("input.cr-p");
+    var qs = list.querySelectorAll("input.cr-q");
+    for(var j=0;j<ps.length;j++){
+      var ip = ps[j], iq = qs[j], i1 = parseInt(ip.dataset.i,10);
+      var v1 = legs[i1].price.toFixed(2);
+      var v2 = legs[i1].qty.toFixed(4);
+      if(document.activeElement !== ip && ip.value !== v1) ip.value = v1;
+      if(document.activeElement !== iq && iq.value !== v2) iq.value = v2;
+    }
+    var ns = list.querySelectorAll(".cr-n");
+    for(var k=0;k<ns.length;k++){
+      var ki = parseInt(ns[k].dataset.i,10);
+      ns[k].textContent = (legs[ki].price*legs[ki].qty).toFixed(0) + " USDT";
+    }
+  }
+
+  function customRowInput(e){
+    var t = e.target;
+    if(!t.dataset || t.dataset.i === undefined || t.readOnly) return;
+    var i = parseInt(t.dataset.i,10), v = parseFloat(t.value);
+    if(!isFinite(v)) return;
+    if(t.dataset.k === "p"){
+      if(v <= 0) return;
+      if(py.prices.length !== d_legs_n()) seedCustom("p");
+      py.prices[i] = v;
+    }else{
+      if(v < 0) return;
+      if(py.qtys.length !== d_legs_n()) seedCustom("q");
+      py.qtys[i] = v;
+    }
+    render();
+  }
+
+  function seedCustom(kind){
+    var legs = buildLegs(params());
+    if(kind === "p") py.prices = legs.map(function(L){ return L.price; });
+    else py.qtys = legs.map(function(L){ return L.qty; });
+  }
+
+  $("custom_list").addEventListener("input", function(e){ customRowInput(e); });
+  $("tr_rows").addEventListener("input", function(e){
+    var t = e.target;
+    if(!t.dataset || t.dataset.i === undefined) return;
+    var i = parseInt(t.dataset.i,10), v = parseFloat(t.value);
+    if(!isFinite(v) || v < 0) return;
+    if(t.dataset.f === "p"){
+      if(v <= 0) return;
+      if(py.prices.length !== d_legs_n()) seedCustom("p");
+      py.prices[i] = v;
+      if(st.gapmode !== "custom"){ st.gapmode = "custom"; setSeg("gapmode","custom"); }
+    } else {
+      if(py.qtys.length !== d_legs_n()) seedCustom("q");
+      py.qtys[i] = v;
+      if(st.qtymode !== "custom"){ st.qtymode = "custom"; setSeg("qtymode","custom"); }
+    }
+    render();
+  });
+  function d_legs_n(){ return parseInt($("n").value,10); }
+
+  $("n").addEventListener("input", function(){
+    if(st.mode === "pyramid"){
+      if(st.gapmode === "custom") seedCustom("p");
+      if(st.qtymode === "custom") seedCustom("q");
+    }
+    render();
+  });
+
+  ["open","margin","lev","sl","tp","fee","fr","hours","mmr","buf","budget","equity","mmrmode",
+   "n","gap","gappct","grow"].forEach(function(id){
+    $(id).addEventListener("input", render);
+    $(id).addEventListener("change", render);
+  });
+
+  function priceToPct(price, kind){
+    var p = params();
+    var d = derive(p);
+    if(p.slmode === "price"){
+      var adverse = kind === "sl", base = d.entry;
+      return p.side === "long"
+        ? (adverse ? (base - price)/base : (price - base)/base)
+        : (adverse ? (price - base)/base : (base - price)/base);
+    }
+    var r = d.pnl(price).roi;
+    return kind === "sl" ? -r : r;
+  }
+  function onPriceInput(kind){
+    var price = parseFloat($(kind + "_price").value);
+    if(!isFinite(price) || price <= 0) return;
+    var v = priceToPct(price, kind);
+    var slider = $(kind);
+    var min = parseFloat(slider.min), max = parseFloat(slider.max);
+    if(v < min || v > max){
+      $("copy_msg").textContent = "换算后幅度 " + pct(v,2) + " 超出滑块范围 " + pct(min,1) + "–" + pct(max,1);
+      return;
+    }
+    slider.value = v;
+    render();
+  }
+  $("sl_price").addEventListener("input", function(){ onPriceInput("sl"); });
+  $("tp_price").addEventListener("input", function(){ onPriceInput("tp"); });
+
+  $("live").addEventListener("click", function(){
+    $("live_msg").textContent = "拉取中…";
+    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT")
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var price = parseFloat(j.price);
+        $("open").value = Math.round(price/100)*100;
+        $("live_msg").textContent = "现货最新价 " + fmt(price,2);
+        render();
+      })
+      .catch(function(err){ $("live_msg").textContent = "拉取失败：" + err.message; });
+  });
+
+  $("reset").addEventListener("click", function(){
+    var defaults = {open:46000, margin:1000, lev:5, sl:0.03, tp:0.06, fee:0.0005, fr:0, hours:0, buf:0.05, budget:0.2, equity:10000, mmr:0.004, mmrmode:"auto",
+      n:4, gap:500, gappct:0.01, grow:0.5};
+    for(var k in defaults){ $(k).value = defaults[k]; }
+    st.side = "long"; st.slmode = "price"; st.mode = "single"; st.gapmode = "abs"; st.qtymode = "grow";
+    py.prices = []; py.qtys = [];
+    setSeg("side","long"); setSeg("slmode","price"); setSeg("mode","single"); setSeg("gapmode","abs"); setSeg("qtymode","grow");
+    $("live_msg").textContent = "";
+    render();
+  });
+
+  $("copy").addEventListener("click", function(){
+    if(!st.last) return;
+    var p = st.last.p, d = st.last.d;
+    var out = {
+      symbol:"BTCUSDT", side:p.side, mode:p.mode, entry_price_avg:+d.entry.toFixed(2), margin_usdt:+d.margin.toFixed(2), leverage:p.lev,
+      notional_usdt:+d.notional.toFixed(2), quantity_btc:+d.qty.toFixed(6), tradable_quantity_btc:+d.tqty.toFixed(3),
+      legs:d.legs.map(function(L){ return {entry_price:+L.price.toFixed(2), quantity_btc:+L.qty.toFixed(6), tradable_btc:+L.tqty.toFixed(3)}; }),
+      stop_loss:+d.slPrice.toFixed(2), take_profit:+d.tpPrice.toFixed(2),
+      liquidation_price_raw:+d.liq.toFixed(2), liquidation_price_buffered:+d.liqB.toFixed(2),
+      maintenance_margin_rate:d.mmr, fee_rate:p.fee, funding_rate_8h:p.fr, holding_hours:p.hours,
+      stop_loss_net_pnl:+d.slNetIncl.toFixed(2), take_profit_net_pnl:+d.tpNetIncl.toFixed(2),
+      risk_budget_pct:p.budget, account_equity_usdt:p.equity,
+      verdict:st.last.verdict, reject_count:st.last.rejects,
+      warnings:st.last.warns.map(function(x){ return x.s; })
+    };
+    var txt = JSON.stringify(out, null, 2);
+    function done(){ $("copy_msg").textContent = "已复制 " + txt.length + " 字符"; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, function(){ $("copy_msg").textContent = "复制失败"; });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch(e){ $("copy_msg").textContent = "复制失败"; }
+      document.body.removeChild(ta);
+    }
+  });
+
+  (function(){
+    var s = $("open"), min = parseFloat(s.min), max = parseFloat(s.max);
+    var parts = [];
+    for(var v = min; v <= max + 1e-9; v += 500){
+      var major = (v % 5000 === 0);
+      var left = ((v - min)/(max - min)*100).toFixed(3) + "%";
+      parts.push('<i class="' + (major ? "maj" : "") + '" style="left:' + left + '"></i>');
+      if(v % 10000 === 0) parts.push('<b style="left:' + left + '">' + fmt(v,0) + '</b>');
+    }
+    $("open_ticks").innerHTML = parts.join("");
+  })();
+
+  applyTheme("A");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freqtrade 深度拆解 · 架构、决策链路与风控</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f0; --card:#ffffff; --line:#e9e3d6; --line-soft:#f0ece3;
+  --ink:#14171e; --ink2:#3a4256; --muted:#7c7a72;
+  --primary:#2f6f5e; --primary-soft:rgba(47,111,94,.08);
+  --warn:#c97b3f; --danger:#b06367; --danger-soft:rgba(176,99,103,.09);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:'Outfit',-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  font-size:15px; line-height:1.62; -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(900px 420px at 8% -6%, rgba(47,111,94,.06), transparent 60%),
+    radial-gradient(760px 380px at 96% 2%, rgba(201,123,63,.05), transparent 60%);
+}
+.wrap{max-width:980px;margin:0 auto;padding:0 24px}
+section{padding:52px 0 0}
+h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:34px;line-height:1.24;letter-spacing:-.005em;margin:0 0 14px}
+h2{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:25px;line-height:1.3;margin:0 0 8px}
+h3{font-size:16px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 10px;color:var(--ink2)}
+.lede{font-size:16.5px;color:var(--ink2);max-width:760px}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--primary);font-weight:600;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:820px){.grid2,.grid3{grid-template-columns:1fr}h1{font-size:28px}}
+.kv{display:grid;grid-template-columns:118px 1fr;row-gap:9px;column-gap:16px;margin:0}
+.kv dt{color:var(--muted);border-bottom:1px dashed var(--line);padding-bottom:8px;font-size:13.5px}
+.kv dd{margin:0;border-bottom:1px dashed var(--line);padding-bottom:8px;font-size:14px}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:12.5px;font-weight:500;margin:0 6px 6px 0}
+.chip.warn{background:rgba(201,123,63,.1);color:var(--warn)}
+.chip.danger{background:var(--danger-soft);color:var(--danger)}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);margin-top:22px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.strip .s{padding:13px 16px;border-right:1px solid var(--line)}
+.strip .s:last-child{border-right:none}
+.strip .n{display:block;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.strip .l{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+@media(max-width:820px){.strip{grid-template-columns:repeat(2,1fr)}.strip .s{border-bottom:1px solid var(--line)}}
+.judge .j{display:grid;grid-template-columns:46px 1fr;gap:14px;padding:15px 0;border-bottom:1px dashed var(--line)}
+.judge .j:last-child{border-bottom:none;padding-bottom:6px}
+.judge .jn{font-family:'DM Serif Display',Georgia,serif;font-size:23px;color:var(--primary);line-height:1.2}
+.takeaway{display:flex;gap:12px;align-items:flex-start}
+.takeaway svg{flex:0 0 20px;margin-top:3px;color:var(--primary)}
+/* layers */
+.layer{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px;margin-bottom:10px}
+.layer-h{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.layer-h .t{font-weight:600;font-size:15px}
+.layer-h .s{font-size:12.5px;color:var(--muted)}
+.boxes{display:flex;flex-wrap:wrap;gap:8px}
+.box{border:1px solid var(--line);background:#fcfbf8;border-radius:10px;padding:7px 11px;font-size:13px;color:var(--ink2)}
+.box b{color:var(--ink);font-weight:600}
+.box.core{background:var(--primary-soft);border-color:rgba(47,111,94,.25);color:var(--primary)}
+.arrow-down{text-align:center;color:var(--muted);margin:-2px 0 4px}
+/* timeline */
+.timeline{list-style:none;padding:0;margin:0;position:relative}
+.timeline::before{content:"";position:absolute;left:9px;top:8px;bottom:8px;width:2px;background:var(--primary);opacity:.3}
+.timeline li{position:relative;padding:0 0 16px 34px}
+.timeline li::before{content:"";position:absolute;left:2px;top:5px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--primary)}
+.timeline li .step{font-weight:600;font-size:14.5px}
+.timeline li .fn{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--primary)}
+.timeline li .d{font-size:13.5px;color:var(--ink2);margin-top:2px}
+.phase{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:18px 0 8px}
+/* bench */
+.bench{display:grid;grid-template-columns:150px 1fr 62px;gap:12px;align-items:center;padding:5px 0}
+.bench-label{font-size:13px;color:var(--ink2)}
+.bench-track{height:14px;background:var(--line-soft);border-radius:6px;overflow:hidden}
+.bench-fill{height:100%;background:var(--primary);border-radius:6px}
+.bench-val{font-size:13px;text-align:right;font-family:'JetBrains Mono',monospace}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:12.5px;letter-spacing:.02em}
+td.num{text-align:right;font-family:'JetBrains Mono',monospace}
+tr.hl td{background:var(--primary-soft)}
+.formula{background:#fcfbf8;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.formula .l{font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.75;color:var(--ink)}
+.formula .l b{color:var(--primary);font-weight:500}
+/* demo */
+.demo{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:20px;box-shadow:0 4px 16px -2px rgba(0,0,0,.06)}
+.demo-grid{display:grid;grid-template-columns:290px 1fr;gap:20px}
+@media(max-width:900px){.demo-grid{grid-template-columns:1fr}}
+.ctl{margin-bottom:11px}
+.ctl label{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-bottom:3px}
+.ctl label span.v{font-family:'JetBrains Mono',monospace;color:var(--ink);font-size:12.5px}
+input[type=range]{width:100%;accent-color:var(--primary);height:18px}
+select,button{font-family:inherit;font-size:13px}
+select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;color:var(--ink)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 13px;cursor:pointer;color:var(--ink);transition:all .18s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.07)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.check{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:13.5px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.check .st{font-family:'JetBrains Mono',monospace;font-size:12.5px;padding:2px 9px;border-radius:999px}
+.st.no{background:var(--line-soft);color:var(--muted)}
+.st.yes{background:var(--danger-soft);color:var(--danger)}
+.st.win{background:var(--primary-soft);color:var(--primary)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.banner{border-radius:12px;padding:11px 14px;font-size:14px;margin-top:10px}
+.banner.exit{background:var(--danger-soft);color:#8a4a4e;border:1px solid rgba(176,99,103,.25)}
+.banner.hold{background:var(--primary-soft);color:var(--primary);border:1px solid rgba(47,111,94,.22)}
+.note{border-left:2px solid var(--line);padding-left:14px;color:var(--muted);font-size:13.5px}
+footer{margin:56px 0 40px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+a{color:var(--primary);text-decoration:none;border-bottom:1px solid rgba(47,111,94,.3)}
+a:hover{border-bottom-color:var(--primary)}
+svg text{font-family:'Outfit',-apple-system,'PingFang SC',sans-serif}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="padding-top:56px">
+  <div class="eyebrow">源码级拆解 · 2026-12-09 核实</div>
+  <h1>Freqtrade 深度拆解</h1>
+  <p class="lede">一个 5.7 万 star 的加密交易机器人，真正的工程价值不在"能自动下单"，而在它把<strong>出场优先级、强平价估算、分层保证金、风控闸门</strong>这几件容易出错的事做成了可回测、可审计的确定性逻辑。本文所有结论来自 <span class="mono">develop</span> 分支源码与官方文档，不是二手介绍。</p>
+  <div class="strip">
+    <div class="s"><span class="n">57,704</span><span class="l">GitHub star</span></div>
+    <div class="s"><span class="n">11,881</span><span class="l">fork</span></div>
+    <div class="s"><span class="n">24</span><span class="l">open issues</span></div>
+    <div class="s"><span class="n">GPL-3.0</span><span class="l">许可</span></div>
+    <div class="s"><span class="n">2017-05</span><span class="l">创建</span></div>
+    <div class="s"><span class="n">2026-12-08</span><span class="l">最近提交</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="eyebrow">先看结论</div>
+  <h2>三个判断</h2>
+  <div class="card judge" style="margin-top:14px;padding:6px 22px">
+    <div class="j"><span class="jn">01</span><div><h3>出场永远先于入场</h3><p class="small" style="margin:0">主循环里先处理已有持仓的止损 / ROI / 信号，再去找新入场。风控优先级写死在流程顺序里，不靠策略作者自觉。</p></div></div>
+    <div class="j"><span class="jn">02</span><div><h3>多个理由同时成立时取第一个</h3><p class="small" style="margin:0">出场理由按「信号 → 止损 → ROI → 追踪止损」固定顺序追加，执行时取第一个命中。所以这个顺序本身就是风控策略。</p></div></div>
+    <div class="j"><span class="jn">03</span><div><h3>强平价是算出来的，而且带缓冲</h3><p class="small" style="margin:0">逐仓强平价用「维持保证金率 + 吃单费率」推导，按名义价值查分层表；还会主动加一段缓冲，让机器人在真实强平之前先跑。</p></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">架构</div>
+  <h2>五层结构：入口、调度、核心、能力、优化</h2>
+  <p>源码目录与职责对应关系如下。真正值得读的是中间三层：<span class="mono">worker.py</span>（232 行）负责状态机与节流，<span class="mono">freqtradebot.py</span>（2826 行）负责主循环，<span class="mono">strategy/interface.py</span>（1891 行）定义全部回调契约。</p>
+  <div style="margin-top:16px">
+    <div class="layer">
+      <div class="layer-h"><span class="t">入口层</span><span class="s">命令解析与配置装配</span></div>
+      <div class="boxes">
+        <span class="box"><b>main.py</b> → commands/</span>
+        <span class="box">trade / backtesting / hyperopt / download-data</span>
+        <span class="box">configuration/ + config_schema/</span>
+      </div>
+    </div>
+    <div class="arrow-down"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></div>
+    <div class="layer">
+      <div class="layer-h"><span class="t">调度层</span><span class="s">worker.py · 状态机 + 节流 + 看门狗</span></div>
+      <div class="boxes">
+        <span class="box"><b>Worker._worker()</b></span>
+        <span class="box">RUNNING / PAUSED / STOPPED</span>
+        <span class="box">process_throttle_secs（默认 5s）</span>
+        <span class="box">systemd sd_notify 心跳</span>
+      </div>
+    </div>
+    <div class="arrow-down"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></div>
+    <div class="layer" style="border-color:rgba(47,111,94,.3);background:#fbfdfc">
+      <div class="layer-h"><span class="t">核心层</span><span class="s">freqtradebot.py · FreqtradeBot.process() 13 步主循环</span></div>
+      <div class="boxes">
+        <span class="box core"><b>数据刷新 → 分析 → 出场 → 入场</b></span>
+        <span class="box">_exit_lock 并发保护</span>
+        <span class="box">check_liquidation_warnings()</span>
+      </div>
+    </div>
+    <div class="arrow-down"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></div>
+    <div class="layer">
+      <div class="layer-h"><span class="t">能力层</span><span class="s">可插拔组件</span></div>
+      <div class="boxes">
+        <span class="box"><b>data/</b> DataProvider · K 线与 informative pairs</span>
+        <span class="box"><b>strategy/</b> 回调契约 · 参数 · 校验</span>
+        <span class="box"><b>plugins/pairlist</b> 20 个过滤器</span>
+        <span class="box"><b>plugins/protections</b> 4 个风控闸门</span>
+        <span class="box"><b>exchange/</b> 20+ 交易所适配 + 分层保证金表</span>
+        <span class="box"><b>leverage/</b> 强平价 · 利息</span>
+        <span class="box"><b>persistence/</b> SQLAlchemy 交易与订单</span>
+        <span class="box"><b>wallets.py</b> 权益与可用保证金</span>
+        <span class="box"><b>rpc/</b> Telegram · REST API</span>
+      </div>
+    </div>
+    <div class="arrow-down"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></div>
+    <div class="layer">
+      <div class="layer-h"><span class="t">优化层</span><span class="s">离线研究与参数搜索</span></div>
+      <div class="boxes">
+        <span class="box"><b>optimize/backtesting.py</b> 1970 行</span>
+        <span class="box">hyperopt/ + space/ + hyperopt_loss/</span>
+        <span class="box">analysis/ · optimize_reports/</span>
+        <span class="box"><b>freqai/</b> 机器学习扩展</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">主循环</div>
+  <h2>process() 的 13 步：顺序就是风控</h2>
+  <p>以下顺序逐行对应 <span class="mono">freqtradebot.py</span> 中 <span class="mono">process()</span> 的实现。注意第 9 步和第 12 步的先后——<strong>先平仓、再开仓</strong>，且只有还有空余仓位槽位时才去找新机会。</p>
+  <div class="card" style="margin-top:14px">
+    <div class="phase">阶段一 · 准备</div>
+    <ol class="timeline">
+      <li><span class="step">1. 刷新市场信息</span> <span class="fn">exchange.reload_markets()</span><div class="d">交易对、精度、费率等元数据按需重载。</div></li>
+      <li><span class="step">2. 补齐缺失手续费</span> <span class="fn">update_trades_without_assigned_fees()</span><div class="d">历史订单若缺手续费记录，先补全，保证盈亏口径一致。</div></li>
+      <li><span class="step">3. 读取未平仓交易</span> <span class="fn">Trade.get_open_trades()</span><div class="d">从持久化层取，而不是从交易所猜——本地数据库是状态真相。</div></li>
+      <li><span class="step">4. 刷新可交易白名单</span> <span class="fn">_refresh_active_whitelist()</span><div class="d">PairList 过滤器链在这里生效（成交量、价差、波动率、下架等）。</div></li>
+      <li><span class="step">5. 拉取 K 线</span> <span class="fn">dataprovider.refresh(pairs, informative)</span><div class="d">每根 K 线只拉一次，避免无谓网络流量。</div></li>
+    </ol>
+    <div class="phase">阶段二 · 分析</div>
+    <ol class="timeline">
+      <li><span class="step">6. 循环起点回调</span> <span class="fn">strategy.bot_loop_start()</span><div class="d">策略可在此做每轮一次的全局准备。</div></li>
+      <li><span class="step">7. 逐交易对分析</span> <span class="fn">strategy.analyze(whitelist)</span><div class="d">依次调用 populate_indicators → populate_entry_trend → populate_exit_trend。</div></li>
+    </ol>
+    <div class="phase">阶段三 · 出场优先</div>
+    <ol class="timeline">
+      <li><span class="step">8. 管理未成交订单</span> <span class="fn">manage_open_orders()</span><div class="d">更新订单状态、超时检查、改价回调；全程持 <span class="mono">_exit_lock</span>，防止与强制平仓线程打架。</div></li>
+      <li><span class="step">9. 处理已有持仓出场</span> <span class="fn">exit_positions(trades)</span><div class="d">对每笔持仓跑 should_exit：止损、ROI、出场信号、追踪止损、强平。</div></li>
+      <li><span class="step">10. 强平预警</span> <span class="fn">check_liquidation_warnings()</span><div class="d">价格逼近强平价时提前告警，而不是等交易所动手。</div></li>
+      <li><span class="step">11. 仓位调整</span> <span class="fn">process_open_trade_positions()</span><div class="d">仅当 position_adjustment_enable 开启：加仓/减仓（DCA）。</div></li>
+    </ol>
+    <div class="phase">阶段四 · 入场</div>
+    <ol class="timeline" style="margin-bottom:0">
+      <li><span class="step">12. 寻找入场机会</span> <span class="fn">enter_positions(free_trade_slots)</span><div class="d">仅当状态为 RUNNING 且 <span class="mono">max_open_trades</span> 还有空位；定价、杠杆、仓位大小、确认回调都在这里。</div></li>
+      <li style="padding-bottom:0"><span class="step">13. 收尾</span> <span class="fn">_schedule.run_pending() · Trade.commit() · rpc</span><div class="d">定时任务、事务提交、推送消息队列。</div></li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">出场决策</div>
+  <h2>should_exit()：四条检查，一个固定顺序</h2>
+  <p>这是整套风控的中枢。<span class="mono">strategy/interface.py</span> 的 <span class="mono">should_exit()</span> 会同时评估所有条件，把命中的理由<strong>按固定顺序追加到列表</strong>；<span class="mono">freqtradebot._check_and_execute_exit()</span> 遍历该列表，<strong>执行第一个命中的理由后立即返回</strong>。</p>
+  <div class="card" style="margin-top:14px;padding:14px">
+    <svg viewBox="0 0 900 468" width="100%" role="img" aria-label="出场决策流程图">
+      <defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 z" fill="#7c7a72"/></marker></defs>
+      <rect x="330" y="14" width="240" height="42" rx="10" fill="rgba(47,111,94,.08)" stroke="rgba(47,111,94,.3)"/>
+      <text x="450" y="40" text-anchor="middle" font-size="14" fill="#2f6f5e" font-weight="600">should_exit(trade, rate, now)</text>
+
+      <path d="M450 56 V92 H160 V122" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M450 56 V122" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M450 56 V92 H740 V122" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+
+      <rect x="40" y="124" width="240" height="58" rx="10" fill="#ffffff" stroke="#e9e3d6"/>
+      <text x="160" y="148" text-anchor="middle" font-size="13.5" fill="#14171e" font-weight="600">出场信号</text>
+      <text x="160" y="168" text-anchor="middle" font-size="12" fill="#7c7a72">exit_ 列 或 custom_exit()</text>
+
+      <rect x="330" y="124" width="240" height="58" rx="10" fill="#ffffff" stroke="#e9e3d6"/>
+      <text x="450" y="148" text-anchor="middle" font-size="13.5" fill="#14171e" font-weight="600">止损 / 强平</text>
+      <text x="450" y="168" text-anchor="middle" font-size="12" fill="#7c7a72">ft_stoploss_reached()</text>
+
+      <rect x="620" y="124" width="240" height="58" rx="10" fill="#ffffff" stroke="#e9e3d6"/>
+      <text x="740" y="148" text-anchor="middle" font-size="13.5" fill="#14171e" font-weight="600">最小收益率</text>
+      <text x="740" y="168" text-anchor="middle" font-size="12" fill="#7c7a72">min_roi_reached()</text>
+
+      <path d="M160 182 V226" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M450 182 V226" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M740 182 V226" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+
+      <rect x="40" y="228" width="240" height="46" rx="10" fill="#fcfbf8" stroke="#e9e3d6"/>
+      <text x="160" y="248" text-anchor="middle" font-size="12.5" fill="#3a4256" font-family="JetBrains Mono, monospace">EXIT_SIGNAL</text>
+      <text x="160" y="264" text-anchor="middle" font-size="12.5" fill="#3a4256" font-family="JetBrains Mono, monospace">CUSTOM_EXIT</text>
+
+      <rect x="330" y="228" width="240" height="46" rx="10" fill="#fcfbf8" stroke="#e9e3d6"/>
+      <text x="450" y="248" text-anchor="middle" font-size="12.5" fill="#3a4256" font-family="JetBrains Mono, monospace">STOP_LOSS · LIQUIDATION</text>
+      <text x="450" y="264" text-anchor="middle" font-size="12.5" fill="#3a4256" font-family="JetBrains Mono, monospace">TRAILING_STOP_LOSS</text>
+
+      <rect x="620" y="228" width="240" height="46" rx="10" fill="#fcfbf8" stroke="#e9e3d6"/>
+      <text x="740" y="256" text-anchor="middle" font-size="12.5" fill="#3a4256" font-family="JetBrains Mono, monospace">ROI</text>
+
+      <path d="M160 274 V300 H450 V318" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M450 274 V318" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <path d="M740 274 V300 H450 V318" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+
+      <rect x="190" y="320" width="520" height="50" rx="10" fill="rgba(201,123,63,.08)" stroke="rgba(201,123,63,.28)"/>
+      <text x="450" y="342" text-anchor="middle" font-size="13.5" fill="#8a5a2c" font-weight="600">exits 列表顺序：信号 → 止损 → ROI → 追踪止损</text>
+      <text x="450" y="360" text-anchor="middle" font-size="12" fill="#7c7a72">遍历时取第一个 exit_flag 为真的理由，执行后立即 return</text>
+
+      <path d="M450 370 V398" fill="none" stroke="#7c7a72" stroke-width="1.4" marker-end="url(#ah)"/>
+      <rect x="300" y="400" width="300" height="42" rx="10" fill="rgba(47,111,94,.08)" stroke="rgba(47,111,94,.3)"/>
+      <text x="450" y="426" text-anchor="middle" font-size="13.5" fill="#2f6f5e" font-weight="600">execute_trade_exit() 下单平仓</text>
+    </svg>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card">
+      <h3>止损判定用的是 K 线极值</h3>
+      <p class="small" style="margin:0"><span class="mono">ft_stoploss_reached()</span> 先调 <span class="mono">ft_stoploss_adjust()</span> 让策略更新止损，再比较：多单看 <span class="mono">low</span>、空单看 <span class="mono">high</span>。回测里这保证了"影线扫到就算触发"，不会因为只看收盘价而高估收益。</p>
+    </div>
+    <div class="card">
+      <h3>强平是独立的一种出场理由</h3>
+      <p class="small" style="margin:0">若价格触及 <span class="mono">trade.liquidation_price</span>，返回的是 <span class="mono">ExitType.LIQUIDATION</span>，与普通止损区分开。这意味着回测能如实统计"被强平的次数"，而不是混进止损里。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">强平价</div>
+  <h2>公式、分层保证金与缓冲：最值得抄的三件事</h2>
+  <div class="grid2">
+    <div>
+      <h3>Freqtrade 的逐仓强平价</h3>
+      <div class="formula">
+        <div class="l">value = wallet_balance / amount<br><b>mm_ratio_taker = mm_ratio + taker_fee_rate</b><br><br>多单: liq = (open_rate − value) / (1 − mm_ratio_taker)<br>空单: liq = (open_rate + value) / (1 + mm_ratio_taker)</div>
+      </div>
+      <p class="small">来源：<span class="mono">exchange/exchange.py · dry_run_liquidation_price()</span>，注释里引用了 Gate 与 OKX 的官方公式。实盘且交易所支持 <span class="mono">fetchPositions</span> 时，直接用交易所返回的强平价，只有 dry-run 与回测才自己算。</p>
+    </div>
+    <div>
+      <h3>与我们已写的 riskcalc 对拍</h3>
+      <div class="formula">
+        <div class="l">我们: 多单 liq = P0·(1 − 1/L) / (1 − mmr)<br><br>因为 value = 保证金/数量 = P0/L<br>所以两者<b>结构完全一致</b><br><br>差别只有：<b>mmr 是否分层</b>、<b>是否计入吃单费率</b></div>
+      </div>
+      <p class="small">结论：我们的推导方向正确，但默认单层 0.4% 且不含手续费，会<strong>系统性偏乐观</strong>——真实强平会更早到来。三处可直接改进，见页末清单。</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">BTC/USDT:USDT 分层维持保证金（取自仓库内 binance_leverage_tiers.json，共 961 个交易对）</h3>
+  <div class="card" style="margin-top:8px">
+    <table>
+      <thead><tr><th>档位</th><th>名义价值区间（USDT）</th><th>维持保证金率</th><th>该档最大杠杆</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>1</td><td class="num">0 – 300,000</td><td class="num">0.40%</td><td class="num">150x</td></tr>
+        <tr><td>2</td><td class="num">300,000 – 800,000</td><td class="num">0.50%</td><td class="num">100x</td></tr>
+        <tr><td>3</td><td class="num">800,000 – 3,000,000</td><td class="num">0.65%</td><td class="num">75x</td></tr>
+        <tr><td>4</td><td class="num">3,000,000 – 12,000,000</td><td class="num">1.00%</td><td class="num">50x</td></tr>
+        <tr><td>5</td><td class="num">12,000,000 – 70,000,000</td><td class="num">2.00%</td><td class="num">25x</td></tr>
+        <tr><td>6</td><td class="num">70,000,000 – 100,000,000</td><td class="num">2.50%</td><td class="num">20x</td></tr>
+        <tr><td>7</td><td class="num">100,000,000 – 230,000,000</td><td class="num">5.00%</td><td class="num">10x</td></tr>
+        <tr><td>8</td><td class="num">230,000,000 – 480,000,000</td><td class="num">10.00%</td><td class="num">5x</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:14px">
+      <div class="bench"><span class="bench-label">档位 1 · 0.40%</span><div class="bench-track"><div class="bench-fill" style="width:4%"></div></div><span class="bench-val">150x</span></div>
+      <div class="bench"><span class="bench-label">档位 4 · 1.00%</span><div class="bench-track"><div class="bench-fill" style="width:10%"></div></div><span class="bench-val">50x</span></div>
+      <div class="bench"><span class="bench-label">档位 5 · 2.00%</span><div class="bench-track"><div class="bench-fill" style="width:20%"></div></div><span class="bench-val">25x</span></div>
+      <div class="bench"><span class="bench-label">档位 8 · 10.00%</span><div class="bench-track"><div class="bench-fill" style="width:100%"></div></div><span class="bench-val">5x</span></div>
+    </div>
+    <p class="small" style="margin:12px 0 0"><strong>关键洞察：</strong>名义价值超过 30 万后，维持保证金率上升、可用杠杆上限下降。也就是说<strong>仓位越大，交易所允许的杠杆越低</strong>——大仓位不是"加杠杆"而是"被降杠杆"。我们的计算器目前没有这个约束。</p>
+  </div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div class="card">
+      <h3>缓冲：主动在强平前跑</h3>
+      <p class="small" style="margin:0"><span class="mono">get_liquidation_price()</span> 拿到强平价后还会加一段缓冲：<br><span class="mono">buffer = |open_rate − liq| × liquidation_buffer</span><br>多单取 <span class="mono">liq + buffer</span>，空单取 <span class="mono">liq − buffer</span>。机器人据此提前离场，把"被交易所强平"变成"自己主动平仓"。</p>
+    </div>
+    <div class="card">
+      <h3>一个值得核对的细节</h3>
+      <p class="small" style="margin:0"><span class="mono">get_maintenance_ratio_and_amt()</span> 的参数语义是名义价值，但 <span class="mono">dry_run_liquidation_price()</span> 传入的是 <span class="mono">stake_amount</span>（保证金）。这会让分层查表用偏小的数值、落到更低的档位。是否有意为之需向社区确认——但它提醒我们：<strong>分层查表的口径必须显式定义</strong>。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">动态演示</div>
+  <h2>出场决策模拟器</h2>
+  <p>按 freqtrade 的口径实时计算：收益率含手续费并乘杠杆，强平价用「分层维持保证金率 + 吃单费率」推导并加缓冲，出场理由按固定顺序取第一个命中。拖动参数或点击播放，观察机器人在一段行情里如何决策。</p>
+
+  <div class="demo" style="margin-top:14px">
+    <div class="demo-grid">
+      <div>
+        <div class="ctl">
+          <label>方向</label>
+          <select id="side"><option value="long">多单 long</option><option value="short">空单 short</option></select>
+        </div>
+        <div class="ctl">
+          <label>行情剧本</label>
+          <select id="script">
+            <option value="rally">震荡上行</option>
+            <option value="chop">横盘震荡</option>
+            <option value="crash">单边下跌</option>
+            <option value="spike">冲高回落</option>
+          </select>
+        </div>
+        <div class="ctl"><label>开仓价 <span class="v" id="v_open">46000</span></label><input type="range" id="open" min="20000" max="80000" step="500" value="46000"></div>
+        <div class="ctl"><label>保证金 USDT <span class="v" id="v_margin">1000</span></label><input type="range" id="margin" min="100" max="20000" step="100" value="1000"></div>
+        <div class="ctl"><label>杠杆 <span class="v" id="v_lev">3x</span></label><input type="range" id="lev" min="1" max="150" step="1" value="3"></div>
+        <div class="ctl"><label>止损（收益率） <span class="v" id="v_sl">-25%</span></label><input type="range" id="sl" min="-0.95" max="-0.01" step="0.01" value="-0.25"></div>
+        <div class="ctl"><label>ROI 起始阈值 <span class="v" id="v_roi">50%</span></label><input type="range" id="roi" min="0.01" max="0.50" step="0.01" value="0.50"></div>
+        <div class="ctl"><label>追踪止损偏移 <span class="v" id="v_trail">3%</span></label><input type="range" id="trail" min="0" max="0.15" step="0.005" value="0.03"></div>
+        <div class="ctl"><label>强平缓冲 <span class="v" id="v_buf">5%</span></label><input type="range" id="buf" min="0" max="0.2" step="0.01" value="0.05"></div>
+        <div class="ctl"><label>手续费率 <span class="v" id="v_fee">0.05%</span></label><input type="range" id="fee" min="0" max="0.002" step="0.0001" value="0.0005"></div>
+        <div class="ctl"><label>第 N 根 K 线出现出场信号 <span class="v" id="v_sig">关闭</span></label><input type="range" id="sig" min="0" max="40" step="1" value="0"></div>
+      </div>
+
+      <div>
+        <div class="btn-row">
+          <button class="btn primary" id="play">播放</button>
+          <button class="btn" id="reset">重置</button>
+          <button class="btn" id="step">单步</button>
+          <span class="small muted" style="align-self:center">当前 K 线：<b id="idx">0</b> / 60</span>
+        </div>
+        <svg id="chart" viewBox="0 0 640 330" width="100%" style="display:block"></svg>
+        <div class="legend">
+          <span><i style="border-color:#14171e"></i>收盘价</span>
+          <span><i style="border-color:#c97b3f"></i>止损</span>
+          <span><i style="border-color:#2f6f5e"></i>ROI 触发价</span>
+          <span><i style="border-color:#b06367"></i>强平价（含缓冲）</span>
+        </div>
+        <div id="banner"></div>
+        <div style="margin-top:12px">
+          <div class="check"><span>出场信号 / custom_exit</span><span class="st no" id="c_sig">未命中</span></div>
+          <div class="check"><span>止损（STOP_LOSS / TRAILING）</span><span class="st no" id="c_sl">未命中</span></div>
+          <div class="check"><span>强平（LIQUIDATION）</span><span class="st no" id="c_liq">未命中</span></div>
+          <div class="check"><span>最小收益率（ROI）</span><span class="st no" id="c_roi">未命中</span></div>
+        </div>
+        <div class="kv" style="margin-top:12px">
+          <dt>名义价值</dt><dd class="mono" id="o_notional">-</dd>
+          <dt>持仓数量</dt><dd class="mono" id="o_qty">-</dd>
+          <dt>维持保证金率</dt><dd class="mono" id="o_mmr">-</dd>
+          <dt>强平价（原始）</dt><dd class="mono" id="o_liq">-</dd>
+          <dt>强平价（含缓冲）</dt><dd class="mono" id="o_liqb">-</dd>
+          <dt>止损价</dt><dd class="mono" id="o_stop">-</dd>
+          <dt>当前收益率</dt><dd class="mono" id="o_ratio">-</dd>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:18px">
+      <h3>杠杆 → 强平距离（当前参数下）</h3>
+      <svg id="curve" viewBox="0 0 640 200" width="100%" style="display:block"></svg>
+      <p class="small muted" style="margin:6px 0 0">纵轴为强平价离开仓价的百分比距离。曲线上的竖线是当前名义价值所在档位允许的最大杠杆；超过它，交易所不会接受这个杠杆。</p>
+    </div>
+  </div>
+  <p class="note" style="margin-top:12px">演示口径说明：收益率为 freqtrade 的 <span class="mono">calc_profit_ratio</span> 口径（<span class="mono">(close/open − 1) × leverage</span>，开平仓手续费折叠进开仓价值与平仓价值）；分层保证金按<strong>名义价值</strong>查表（与 freqtrade 传 <span class="mono">stake_amount</span> 的行为不同，此处取更保守的口径）；未计资金费率与滑点。优先级说明：止损与强平共用 <span class="mono">ft_stoploss_reached()</span> 一个判定函数——止损命中就返回止损，否则才返回强平；追踪止损命中时归入止损项（<span class="mono">TRAILING_STOP_LOSS</span>）。</p>
+</section>
+
+<section>
+  <div class="eyebrow">风控组件</div>
+  <h2>除了止损，还有四道闸门</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Protections（4 种，可叠加多组参数）</h3>
+      <table style="margin-top:8px">
+        <tbody>
+          <tr><td><b>StoplossGuard</b></td><td class="small">时间窗内止损次数达阈值，全局或单交易对暂停开仓</td></tr>
+          <tr><td><b>MaxDrawdown</b></td><td class="small">回撤达到阈值即停手</td></tr>
+          <tr><td><b>LowProfitPairs</b></td><td class="small">锁定长期低收益的交易对</td></tr>
+          <tr><td><b>CooldownPeriod</b></td><td class="small">平仓后冷却，禁止立刻反向再开</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted" style="margin:10px 0 0">回测与超参优化必须显式加 <span class="mono">--enable-protections</span> 才会启用，否则回测结果会系统性偏乐观。</p>
+    </div>
+    <div class="card">
+      <h3>其他关键机制</h3>
+      <table style="margin-top:8px">
+        <tbody>
+          <tr><td><b>stoploss_on_exchange</b></td><td class="small">成交后立刻在交易所挂止损单，暴跌时无需等机器人轮询；官方建议优先用 stop-market</td></tr>
+          <tr><td><b>liquidation_buffer</b></td><td class="small">强平价加缓冲，主动提前离场</td></tr>
+          <tr><td><b>max_open_trades</b></td><td class="small">并发持仓上限，槽位用完就不再开新仓</td></tr>
+          <tr><td><b>PairList 20 个过滤器</b></td><td class="small">成交量、价差、波动率、下架、年龄、价格区间等，在选对阶段就过滤风险标的</td></tr>
+          <tr><td><b>confirm_trade_entry/exit</b></td><td class="small">下单前最后一道人工逻辑否决权</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">回测与优化</div>
+  <h2>回测链路：同一套策略代码，三种运行模式</h2>
+  <p><span class="mono">optimize/backtesting.py</span> 的函数结构揭示了它的做法：<strong>指标和信号只算一次</strong>，然后按 K 线逐根模拟订单生命周期。</p>
+  <div class="card" style="margin-top:12px">
+    <div class="grid2">
+      <div>
+        <h3>一次性准备</h3>
+        <p class="small mono" style="line-height:1.9">load_bt_data()<br>_set_strategy()<br>_load_protections()<br>advise_all_indicators()<br>ft_advise_signals()</p>
+      </div>
+      <div>
+        <h3>逐 K 线循环</h3>
+        <p class="small mono" style="line-height:1.9">backtest_loop()<br>time_pair_generator()<br>manage_open_orders()<br>check_for_trade_entry()<br>_enter_trade() / _exit_trade()<br>_run_funding_fees()<br>run_protections()</p>
+      </div>
+    </div>
+    <p class="small" style="margin:12px 0 0">注意 <span class="mono">_get_close_rate_for_stoploss()</span> 与 <span class="mono">_get_close_rate_for_roi()</span> 分开实现：止损按 K 线极值判定，ROI 按有利方向判定，这与实盘口径保持一致。资金费率在回测里由 <span class="mono">_run_funding_fees()</span> 单独结算——<strong>我们的计算器目前完全没算这块</strong>。</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">行动清单</div>
+  <h2>对我们的计算器，可以立刻抄的五件事</h2>
+  <div class="card" style="margin-top:12px">
+    <ol class="timeline" style="margin-bottom:0">
+      <li><span class="step">把维持保证金率做成分层查表</span><div class="d">直接用仓库里的 <span class="mono">binance_leverage_tiers.json</span>（961 个交易对，BTC 8 档），替换我们当前写死的 0.4% 单层近似。</div></li>
+      <li><span class="step">强平价公式计入吃单费率</span><div class="d">把分母的 <span class="mono">mmr</span> 换成 <span class="mono">mmr + taker_fee_rate</span>，否则强平价偏乐观。</div></li>
+      <li><span class="step">加入强平缓冲</span><div class="d">用 <span class="mono">liq ± |open − liq| × buffer</span> 作为"机器人视角的强平价"，并对用户提示真实强平价更远。</div></li>
+      <li><span class="step">增加杠杆上限校验</span><div class="d">按名义价值所在档位校验最大杠杆（BTC：30 万以上降到 100x，300 万以上 50x，1 亿以上 10x）。</div></li>
+      <li><span class="step">补资金费率</span><div class="d">持仓成本不该只算手续费。回测里 freqtrade 单独结算资金费率，我们也应该加一个持仓时长 × 费率的估算项。</div></li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <p style="margin-bottom:8px"><strong>核实方式：</strong>通过 GitHub API 与 <span class="mono">raw.githubusercontent.com</span> 直接读取 <span class="mono">freqtrade/freqtrade@develop</span> 分支源码与文档，逐个函数核对。涉及文件：<span class="mono">freqtradebot.py</span>、<span class="mono">worker.py</span>、<span class="mono">strategy/interface.py</span>、<span class="mono">exchange/exchange.py</span>、<span class="mono">leverage/liquidation_price.py</span>、<span class="mono">persistence/trade_model.py</span>、<span class="mono">optimize/backtesting.py</span>、<span class="mono">exchange/binance_leverage_tiers.json</span>，以及 <span class="mono">docs/bot-basics.md</span>、<span class="mono">docs/stoploss.md</span>、<span class="mono">docs/leverage.md</span>、<span class="mono">docs/includes/protections.md</span>。</p>
+  <p style="margin-bottom:8px"><strong>未核实项：</strong><span class="mono">liquidation_buffer</span> 的默认值未逐项核对；<span class="mono">worker.py</span> 中 <span class="mono">process_throttle_secs</span> 的默认值按文档表述为 5 秒，未读 <span class="mono">constants.py</span> 确认；<span class="mono">get_maintenance_ratio_and_amt</span> 传入 <span class="mono">stake_amount</span> 的行为仅按源码如实描述，未向社区确认是否为已知问题。</p>
+  <p style="margin:0">本页所有数据与结论均为技术拆解，不构成投资建议。杠杆交易可能导致本金全部损失。</p>
+</footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TIERS = [
+    {min:0, max:300000, mmr:0.004, maxLev:150},
+    {min:300000, max:800000, mmr:0.005, maxLev:100},
+    {min:800000, max:3000000, mmr:0.0065, maxLev:75},
+    {min:3000000, max:12000000, mmr:0.01, maxLev:50},
+    {min:12000000, max:70000000, mmr:0.02, maxLev:25},
+    {min:70000000, max:100000000, mmr:0.025, maxLev:20},
+    {min:100000000, max:230000000, mmr:0.05, maxLev:10},
+    {min:230000000, max:480000000, mmr:0.1, maxLev:5}
+  ];
+  var N = 60;
+  var st = {idx:0, timer:null, candles:[], exit:null};
+
+  function $(id){ return document.getElementById(id); }
+  function fmt(v, d){ if(v===null||v===undefined||isNaN(v)) return "-"; return v.toLocaleString("en-US",{minimumFractionDigits:d||0, maximumFractionDigits:d||0}); }
+
+  function params(){
+    return {
+      side: $("side").value,
+      script: $("script").value,
+      open: parseFloat($("open").value),
+      margin: parseFloat($("margin").value),
+      lev: parseFloat($("lev").value),
+      sl: parseFloat($("sl").value),
+      roi: parseFloat($("roi").value),
+      trail: parseFloat($("trail").value),
+      buf: parseFloat($("buf").value),
+      fee: parseFloat($("fee").value),
+      sig: parseInt($("sig").value, 10)
+    };
+  }
+
+  function tierFor(notional){
+    for(var i=TIERS.length-1;i>=0;i--){ if(notional >= TIERS[i].min) return TIERS[i]; }
+    return TIERS[0];
+  }
+
+  function derive(p){
+    var notional = p.margin * p.lev;
+    var qty = notional / p.open;
+    var t = tierFor(notional);
+    var mmr = t.mmr;
+    var value = p.margin / qty;
+    var mmt = mmr + p.fee;
+    var liq = p.side === "long" ? (p.open - value) / (1 - mmt) : (p.open + value) / (1 + mmt);
+    var buffer = Math.abs(p.open - liq) * p.buf;
+    var liqB = p.side === "long" ? liq + buffer : liq - buffer;
+    var k = (1 - p.fee) / (1 + p.fee);
+    function priceForRatio(r){
+      return p.side === "long" ? p.open * (1 + r / p.lev) / k : p.open * (1 - r / p.lev) / k;
+    }
+    function ratioAt(price){
+      var rel = (price / p.open) * k;
+      return p.side === "long" ? (rel - 1) * p.lev : (1 - rel) * p.lev;
+    }
+    return {
+      notional:notional, qty:qty, tier:t, mmr:mmr, liq:liq, liqB:liqB,
+      priceForRatio:priceForRatio, ratioAt:ratioAt,
+      stopPrice:priceForRatio(p.sl)
+    };
+  }
+
+  function roiAt(p, i){
+    // min_roi 表：0 根用起始阈值，之后逐步下降，模拟时间衰减
+    if(i < 12) return p.roi;
+    if(i < 30) return p.roi * 0.6;
+    return p.roi * 0.3;
+  }
+
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildCandles(p){
+    var rnd = mulberry32(20261209);
+    var price = p.open;
+    var out = [];
+    var drift = {rally:0.0035, chop:0.0, crash:-0.006, spike:0.004}[p.script];
+    for(var i=0;i<N;i++){
+      var d = drift;
+      if(p.script === "chop") d = Math.sin(i/4.5)*0.004;
+      if(p.script === "spike") d = i < 26 ? 0.007 : -0.011;
+      var noise = (rnd() - 0.5) * 0.012;
+      var open = price;
+      var close = open * (1 + d + noise);
+      var hi = Math.max(open, close) * (1 + rnd()*0.004);
+      var lo = Math.min(open, close) * (1 - rnd()*0.004);
+      out.push({o:open, h:hi, l:lo, c:close});
+      price = close;
+    }
+    return out;
+  }
+
+  function simulate(p, d, candles, upto){
+    // 返回截至第 upto 根 K 线的状态与事件
+    var trailStop = d.stopPrice;
+    var events = [];
+    var exit = null;
+    for(var i=0;i<=upto;i++){
+      var c = candles[i];
+      var ratio = d.ratioAt(c.c);
+      // 追踪止损：达到偏移后，止损价随价格向有利方向移动
+      if(p.trail > 0 && ratio >= p.trail){
+        var cand = p.side === "long" ? c.c * (1 - p.trail*0.6) : c.c * (1 + p.trail*0.6);
+        if(p.side === "long" ? cand > trailStop : cand < trailStop){
+          trailStop = cand;
+          events.push({i:i, type:"trail", price:cand});
+        }
+      }
+      var sigHit = p.sig > 0 && i === p.sig;
+      var slHit = p.side === "long" ? c.l <= trailStop : c.h >= trailStop;
+      var liqHit = p.side === "long" ? c.l <= d.liqB : c.h >= d.liqB;
+      var roiVal = roiAt(p, i);
+      var roiHit = d.ratioAt(p.side === "long" ? c.h : c.l) >= roiVal;
+      var reason = null;
+      if(sigHit) reason = {type:"EXIT_SIGNAL", price:c.c};
+      else if(slHit) reason = {type: (trailStop !== d.stopPrice ? "TRAILING_STOP_LOSS" : "STOP_LOSS"), price:trailStop};
+      else if(liqHit) reason = {type:"LIQUIDATION", price:d.liqB};
+      else if(roiHit) reason = {type:"ROI", price:d.priceForRatio(roiVal)};
+      if(reason){
+        reason.i = i;
+        exit = reason;
+        events.push({i:i, type:"exit", reason:reason.type, price:reason.price});
+        break;
+      }
+    }
+    return {trailStop:trailStop, events:events, exit:exit};
+  }
+
+  function drawChart(p, d, candles, sim){
+    var svg = $("chart");
+    var W = 640, H = 330, padL = 58, padR = 14, padT = 14, padB = 26;
+    var upto = st.idx;
+    var prices = [];
+    for(var i=0;i<N;i++){ prices.push(candles[i].h, candles[i].l); }
+    var extras = [d.stopPrice, p.open, d.priceForRatio(roiAt(p, upto))];
+    for(var j=0;j<extras.length;j++){ if(isFinite(extras[j]) && extras[j] > 0) prices.push(extras[j]); }
+    var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
+    var span = (mx - mn) || 1;
+    mn -= span*0.08; mx += span*0.08;
+    function X(i){ return padL + (W - padL - padR) * (i / (N - 1)); }
+    function Y(v){ return padT + (H - padT - padB) * (1 - (v - mn) / (mx - mn)); }
+
+    var parts = [];
+    parts.push('<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="none"/>');
+    for(var g=0; g<=4; g++){
+      var gv = mn + (mx - mn) * g / 4;
+      var gy = Y(gv);
+      parts.push('<line x1="'+padL+'" y1="'+gy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+gy.toFixed(1)+'" stroke="rgba(0,0,0,.05)"/>');
+      parts.push('<text x="'+(padL-6)+'" y="'+(gy+4).toFixed(1)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">'+fmt(gv,0)+'</text>');
+    }
+    var labels = [];
+    function hline(v, color, label, dash){
+      if(!isFinite(v) || v<=0) return;
+      if(v < mn || v > mx){
+        labels.push({y:H - padB - 8, color:color, text:label+" "+fmt(v,0)+" \u2193"});
+        return;
+      }
+      var y = Y(v);
+      parts.push('<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+y.toFixed(1)+'" stroke="'+color+'" stroke-width="1.3"'+(dash?' stroke-dasharray="4 3"':'')+'/>');
+      labels.push({y:y, color:color, text:label+" "+fmt(v,0)});
+    }
+    hline(p.open, "#7c7a72", "开仓", true);
+    hline(sim.trailStop, "#c97b3f", sim.trailStop !== d.stopPrice ? "追踪止损" : "止损", false);
+    hline(d.priceForRatio(roiAt(p, upto)), "#2f6f5e", "ROI", false);
+    hline(d.liqB, "#b06367", "强平", false);
+    labels.sort(function(a,b){ return a.y - b.y; });
+    for(var q=1;q<labels.length;q++){
+      if(labels[q].y - labels[q-1].y < 13){ labels[q].y = labels[q-1].y + 13; }
+    }
+    if(labels.length){
+      var over = labels[labels.length-1].y - (H - padB - 2);
+      if(over > 0){ for(var q3=0;q3<labels.length;q3++){ labels[q3].y -= over; } }
+    }
+    for(var q2=0;q2<labels.length;q2++){
+      parts.push('<text x="'+(W-padR-2)+'" y="'+(labels[q2].y-4).toFixed(1)+'" text-anchor="end" font-size="10.5" fill="'+labels[q2].color+'">'+labels[q2].text+'</text>');
+    }
+
+    for(var k=0;k<=upto;k++){
+      var c = candles[k];
+      var x = X(k).toFixed(1);
+      parts.push('<line x1="'+x+'" y1="'+Y(c.h).toFixed(1)+'" x2="'+x+'" y2="'+Y(c.l).toFixed(1)+'" stroke="rgba(20,23,30,.22)" stroke-width="1"/>');
+    }
+    var path = "";
+    for(var m=0;m<=upto;m++){
+      path += (m===0?"M":"L") + X(m).toFixed(1) + " " + Y(candles[m].c).toFixed(1) + " ";
+    }
+    parts.push('<path d="'+path+'" fill="none" stroke="#14171e" stroke-width="1.8" stroke-linejoin="round"/>');
+    parts.push('<circle cx="'+X(upto).toFixed(1)+'" cy="'+Y(candles[upto].c).toFixed(1)+'" r="3.4" fill="#14171e"/>');
+
+    var trailLabeled = false;
+    for(var e=0;e<sim.events.length;e++){
+      var ev = sim.events[e];
+      var ex = X(ev.i).toFixed(1), ey = Y(ev.price).toFixed(1);
+      var col = ev.type === "exit" ? "#b06367" : "#c97b3f";
+      parts.push('<circle cx="'+ex+'" cy="'+ey+'" r="'+(ev.type === "exit" ? "4.5" : "3")+'" fill="'+col+'"/>');
+      var label = "";
+      if(ev.type === "exit"){ label = ev.reason; }
+      else if(!trailLabeled){ label = "追踪止损上移"; trailLabeled = true; }
+      if(label){
+        parts.push('<text x="'+ex+'" y="'+(parseFloat(ey)-11)+'" text-anchor="middle" font-size="10.5" fill="'+col+'" font-weight="600" stroke="#ffffff" stroke-width="3.2" paint-order="stroke">'+label+'</text>');
+      }
+    }
+    parts.push('<text x="'+padL+'" y="'+(H-8)+'" font-size="10.5" fill="#7c7a72">K 线 0</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(H-8)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">K 线 '+(N-1)+'</text>');
+    svg.innerHTML = parts.join("");
+  }
+
+  function drawCurve(p, d){
+    var svg = $("curve");
+    var W = 640, H = 200, padL = 52, padR = 14, padT = 12, padB = 26;
+    var maxLev = 150;
+    var pts = [];
+    var maxDist = 0;
+    for(var L=1; L<=maxLev; L++){
+      var q = p.margin * L;
+      var t = tierFor(q);
+      var value = p.margin / (q / p.open);
+      var mmt = t.mmr + p.fee;
+      var liq = p.side === "long" ? (p.open - value)/(1-mmt) : (p.open + value)/(1+mmt);
+      var dist = Math.abs(liq - p.open) / p.open * 100;
+      if(dist > maxDist) maxDist = dist;
+      pts.push({L:L, dist:dist, maxLev:t.maxLev});
+    }
+    maxDist = Math.max(maxDist, 5);
+    function X(L){ return padL + (W - padL - padR) * ((L-1)/(maxLev-1)); }
+    function Y(v){ return padT + (H - padT - padB) * (1 - v/maxDist); }
+    var parts = [];
+    for(var g=0; g<=3; g++){
+      var gv = maxDist * g / 3;
+      var gy = Y(gv).toFixed(1);
+      parts.push('<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="rgba(0,0,0,.05)"/>');
+      parts.push('<text x="'+(padL-6)+'" y="'+(parseFloat(gy)+4)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">'+gv.toFixed(0)+'%</text>');
+    }
+    var path = "";
+    for(var i=0;i<pts.length;i++){
+      path += (i===0?"M":"L") + X(pts[i].L).toFixed(1) + " " + Y(pts[i].dist).toFixed(1) + " ";
+    }
+    parts.push('<path d="'+path+'" fill="none" stroke="#2f6f5e" stroke-width="2"/>');
+    var cx = X(Math.min(p.lev, maxLev)).toFixed(1);
+    parts.push('<line x1="'+cx+'" y1="'+padT+'" x2="'+cx+'" y2="'+(H-padB)+'" stroke="#c97b3f" stroke-width="1.3" stroke-dasharray="4 3"/>');
+    var cur = pts[Math.min(pts.length-1, Math.max(0, Math.round(p.lev)-1))];
+    parts.push('<circle cx="'+cx+'" cy="'+Y(cur.dist).toFixed(1)+'" r="4.2" fill="#c97b3f"/>');
+    parts.push('<text x="'+(parseFloat(cx)+7)+'" y="'+(Y(cur.dist)-6).toFixed(1)+'" font-size="11" fill="#c97b3f" font-weight="600">'+p.lev+'x → '+cur.dist.toFixed(2)+'%</text>');
+    parts.push('<text x="'+padL+'" y="'+(H-8)+'" font-size="10.5" fill="#7c7a72">1x</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(H-8)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">150x</text>');
+    parts.push('<text x="'+padL+'" y="'+(padT+10)+'" font-size="10.5" fill="#7c7a72">强平距离（%）</text>');
+    svg.innerHTML = parts.join("");
+  }
+
+  function render(){
+    var p = params();
+    var d = derive(p);
+    if(st.candles.length === 0 || st.candlesFor !== p.script + "|" + p.open){
+      st.candles = buildCandles(p);
+      st.candlesFor = p.script + "|" + p.open;
+      st.idx = 0;
+    }
+    var sim = simulate(p, d, st.candles, st.idx);
+    if(sim.exit && st.idx > sim.exit.i){
+      st.idx = sim.exit.i;
+      sim = simulate(p, d, st.candles, st.idx);
+    }
+
+    $("v_open").textContent = fmt(p.open,0);
+    $("v_margin").textContent = fmt(p.margin,0);
+    $("v_lev").textContent = p.lev + "x";
+    $("v_sl").textContent = (p.sl*100).toFixed(0) + "%";
+    $("v_roi").textContent = (p.roi*100).toFixed(1) + "%";
+    $("v_trail").textContent = (p.trail*100).toFixed(1) + "%";
+    $("v_buf").textContent = (p.buf*100).toFixed(0) + "%";
+    $("v_fee").textContent = (p.fee*100).toFixed(2) + "%";
+    $("v_sig").textContent = p.sig === 0 ? "关闭" : ("第 " + p.sig + " 根");
+    $("idx").textContent = st.idx;
+
+    $("o_notional").textContent = fmt(d.notional,2) + " USDT";
+    $("o_qty").textContent = d.qty.toFixed(6) + " BTC";
+    $("o_mmr").textContent = (d.mmr*100).toFixed(2) + "%（档位上限 " + d.tier.maxLev + "x）";
+    $("o_liq").textContent = fmt(d.liq,2);
+    $("o_liqb").textContent = fmt(d.liqB,2);
+    $("o_stop").textContent = fmt(sim.trailStop,2);
+    var c = st.candles[st.idx];
+    $("o_ratio").textContent = (d.ratioAt(c.c)*100).toFixed(2) + "%";
+
+    var sigHit = p.sig > 0 && st.idx === p.sig;
+    var slHit = p.side === "long" ? c.l <= sim.trailStop : c.h >= sim.trailStop;
+    var liqHit = p.side === "long" ? c.l <= d.liqB : c.h >= d.liqB;
+    var roiVal = roiAt(p, st.idx);
+    var roiHit = d.ratioAt(p.side === "long" ? c.h : c.l) >= roiVal;
+    function mark(id, hit, text, win){
+      var el = $(id);
+      el.textContent = hit ? text : "未命中";
+      el.className = "st " + (hit ? (win ? "win" : "yes") : "no");
+    }
+    mark("c_sig", sigHit, "命中 → EXIT_SIGNAL", false);
+    mark("c_sl", slHit, "命中 → " + (sim.trailStop !== d.stopPrice ? "TRAILING" : "STOP_LOSS"), false);
+    mark("c_roi", roiHit, "命中 → ROI", true);
+    mark("c_liq", liqHit, "命中 → LIQUIDATION", false);
+
+    var banner = $("banner");
+    if(sim.exit){
+      banner.className = "banner exit";
+      banner.innerHTML = "<b>第 " + sim.exit.i + " 根 K 线触发 " + sim.exit.type + "</b>，成交价约 " + fmt(sim.exit.price,2) + "。按固定顺序，第一个命中的理由被采用，后续理由不再评估。";
+    } else {
+      banner.className = "banner hold";
+      banner.innerHTML = "持仓中：四条检查均未命中，机器人继续等待。";
+    }
+
+    drawChart(p, d, st.candles, sim);
+    drawCurve(p, d);
+
+    var warn = p.lev > d.tier.maxLev ? "当前杠杆超过该名义价值档位允许的上限（" + d.tier.maxLev + "x），交易所会拒绝。" : "";
+    if(warn){ banner.className = "banner exit"; banner.innerHTML = warn; }
+  }
+
+  function rebuild(){
+    st.candles = [];
+    st.exit = null;
+    stop();
+    render();
+  }
+  function stop(){ if(st.timer){ clearInterval(st.timer); st.timer = null; } $("play").textContent = "播放"; }
+  function tick(){
+    var p = params(), d = derive(p);
+    var sim = simulate(p, d, st.candles, st.idx);
+    if(sim.exit || st.idx >= N-1){ stop(); return; }
+    st.idx++;
+    render();
+  }
+
+  $("play").addEventListener("click", function(){
+    if(st.timer){ stop(); return; }
+    $("play").textContent = "暂停";
+    st.timer = setInterval(tick, 420);
+  });
+  $("step").addEventListener("click", function(){ stop(); tick(); });
+  $("reset").addEventListener("click", function(){ stop(); st.idx = 0; render(); });
+  ["side","script","open","margin","lev","sl","roi","trail","buf","fee","sig"].forEach(function(id){
+    $(id).addEventListener("input", function(){
+      if(id === "script" || id === "open"){ rebuild(); } else { render(); }
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

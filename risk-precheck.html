@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下单风控预计算 · BTC 合约</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f0; --card:#ffffff; --line:#e9e3d6; --line-soft:#f0ece3;
+  --ink:#14171e; --ink2:#3a4256; --muted:#7c7a72;
+  --primary:#2f6f5e; --primary-soft:rgba(47,111,94,.08);
+  --warn:#c97b3f; --warn-soft:rgba(201,123,63,.1);
+  --danger:#b06367; --danger-soft:rgba(176,99,103,.09);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:'Outfit',-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(900px 420px at 8% -6%, rgba(47,111,94,.06), transparent 60%),
+    radial-gradient(760px 380px at 96% 2%, rgba(201,123,63,.05), transparent 60%);
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px 48px}
+header{padding:44px 0 20px}
+h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:33px;line-height:1.24;letter-spacing:-.005em;margin:0 0 12px}
+h2{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:23px;margin:0 0 6px}
+h3{font-size:15px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 10px;color:var(--ink2)}
+.lede{font-size:16px;color:var(--ink2);max-width:820px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--primary);font-weight:600;margin-bottom:10px}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 4px 16px -2px rgba(0,0,0,.06)}
+.grid{display:grid;grid-template-columns:330px 1fr;gap:22px;align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:1fr}}
+.group{margin-bottom:16px}
+.group-h{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line-soft)}
+.ctl{margin-bottom:11px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);margin-bottom:3px}
+.ctl label .v{font-family:'JetBrains Mono',monospace;color:var(--ink);font-size:12.5px}
+input[type=range]{width:100%;accent-color:var(--primary);height:18px;margin:0}
+input[type=number],select{font-family:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;color:var(--ink)}
+input[type=number]{width:100%;font-family:'JetBrains Mono',monospace}
+select{width:100%}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:7px 0;font-size:13px;cursor:pointer;color:var(--ink2);font-family:inherit;transition:background .15s}
+.seg button.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.seg button+button{border-left:1px solid var(--line)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;cursor:pointer;color:var(--ink);font-size:13px;font-family:inherit;transition:all .18s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.07)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.verdict{border-radius:14px;padding:14px 16px;margin-bottom:14px;border:1px solid}
+.verdict .t{font-size:17px;font-weight:600;margin-bottom:2px}
+.verdict .d{font-size:13.5px}
+.verdict.ok{background:var(--primary-soft);border-color:rgba(47,111,94,.25);color:#24594b}
+.verdict.warn{background:var(--warn-soft);border-color:rgba(201,123,63,.3);color:#8a5a2c}
+.verdict.bad{background:var(--danger-soft);border-color:rgba(176,99,103,.3);color:#8a4a4e}
+.kv{display:grid;grid-template-columns:150px 1fr;row-gap:8px;column-gap:14px;margin:0}
+.kv dt{color:var(--muted);border-bottom:1px dashed var(--line);padding-bottom:7px;font-size:13px}
+.kv dd{margin:0;border-bottom:1px dashed var(--line);padding-bottom:7px;font-size:13.5px}
+.kv dd .hl{color:var(--primary);font-weight:600}
+.kv dd .bad{color:var(--danger);font-weight:600}
+.kv dd .wr{color:var(--warn);font-weight:600}
+.sub{font-size:12px;color:var(--muted);margin-left:6px}
+.warn-list{margin:10px 0 0;padding:0;list-style:none}
+.warn-list li{font-size:13.5px;padding:7px 10px;border-radius:9px;margin-bottom:6px;background:var(--danger-soft);color:#8a4a4e}
+.warn-list li.w{background:var(--warn-soft);color:#8a5a2c}
+.warn-list li.i{background:var(--primary-soft);color:#24594b}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.meter{position:relative;height:18px;background:var(--line-soft);border-radius:9px;overflow:hidden;margin:8px 0 4px}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.meter .cap{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.note{border-left:2px solid var(--line);padding-left:14px;color:var(--muted);font-size:13.5px}
+footer{margin-top:32px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+svg text{font-family:'Outfit',-apple-system,'PingFang SC',sans-serif}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">下单前 · 风控预计算</div>
+  <h1>BTC 合约下单风控预计算</h1>
+  <p class="lede">下单之前把该算的算清楚：仓位规模、分层维持保证金、强平价与缓冲、止损止盈的净盈亏、盈亏比、风险预算是否超限。全部参数用滑块驱动，结果实时重算；不满足风控条件时直接给出<strong>拒绝</strong>和<strong>建议值</strong>。</p>
+</header>
+
+<div class="panel">
+  <div class="grid">
+    <div>
+      <div class="group">
+        <div class="group-h">仓位</div>
+        <div class="ctl">
+          <label>方向</label>
+          <div class="seg" id="side">
+            <button class="on" data-v="long">多单 long</button>
+            <button data-v="short">空单 short</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label>开仓价 <span class="v" id="v_open">46,000</span></label>
+          <input type="range" id="open" min="20000" max="90000" step="100" value="46000">
+        </div>
+        <div class="ctl">
+          <label>保证金 USDT <span class="v" id="v_margin">1,000</span></label>
+          <input type="range" id="margin" min="50" max="20000" step="50" value="1000">
+        </div>
+        <div class="ctl">
+          <label>杠杆 <span class="v" id="v_lev">5x</span></label>
+          <input type="range" id="lev" min="1" max="150" step="1" value="5">
+        </div>
+        <div class="btn-row" style="margin-top:2px">
+          <button class="btn" id="live">用实时价</button>
+          <button class="btn" id="reset">重置</button>
+        </div>
+        <div class="small muted" id="live_msg" style="margin-top:6px"></div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">止损止盈</div>
+        <div class="ctl">
+          <label>口径</label>
+          <div class="seg" id="slmode">
+            <button class="on" data-v="price">按价格幅度</button>
+            <button data-v="roi">按保证金收益率</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label><span id="lbl_sl">止损（价格幅度）</span> <span class="v" id="v_sl">3.0%</span></label>
+          <input type="range" id="sl" min="0.005" max="0.5" step="0.005" value="0.03">
+        </div>
+        <div class="ctl">
+          <label><span id="lbl_tp">止盈（价格幅度）</span> <span class="v" id="v_tp">6.0%</span></label>
+          <input type="range" id="tp" min="0.005" max="1" step="0.005" value="0.06">
+        </div>
+        <div class="row2">
+          <div class="ctl">
+            <label class="small">或直接输入止损价</label>
+            <input type="number" id="sl_price" step="0.1">
+          </div>
+          <div class="ctl">
+            <label class="small">或直接输入止盈价</label>
+            <input type="number" id="tp_price" step="0.1">
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">成本</div>
+        <div class="ctl">
+          <label>手续费率（单边） <span class="v" id="v_fee">0.050%</span></label>
+          <input type="range" id="fee" min="0" max="0.002" step="0.0001" value="0.0005">
+        </div>
+        <div class="ctl">
+          <label>资金费率（每 8 小时） <span class="v" id="v_fr">0.000%</span></label>
+          <input type="range" id="fr" min="-0.001" max="0.001" step="0.00005" value="0">
+        </div>
+        <div class="ctl">
+          <label>预计持仓时长（小时） <span class="v" id="v_hours">0</span></label>
+          <input type="range" id="hours" min="0" max="240" step="1" value="0">
+        </div>
+      </div>
+
+      <div class="group" style="margin-bottom:0">
+        <div class="group-h">风控参数</div>
+        <div class="ctl">
+          <label>维持保证金率</label>
+          <select id="mmrmode">
+            <option value="auto">自动分层（BTCUSDT 8 档）</option>
+            <option value="manual">手动指定</option>
+          </select>
+        </div>
+        <div class="ctl" id="mmr_manual_wrap" style="display:none">
+          <label>手动维持保证金率 <span class="v" id="v_mmr">0.40%</span></label>
+          <input type="range" id="mmr" min="0.001" max="0.12" step="0.0005" value="0.004">
+        </div>
+        <div class="ctl">
+          <label>强平缓冲 <span class="v" id="v_buf">5%</span></label>
+          <input type="range" id="buf" min="0" max="0.2" step="0.01" value="0.05">
+        </div>
+        <div class="ctl">
+          <label>单笔风险预算（占保证金） <span class="v" id="v_budget">20%</span></label>
+          <input type="range" id="budget" min="0.01" max="1" step="0.01" value="0.2">
+        </div>
+        <div class="ctl" style="margin-bottom:0">
+          <label>账户总权益 USDT <span class="v" id="v_equity">10,000</span></label>
+          <input type="range" id="equity" min="500" max="200000" step="500" value="10000">
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="verdict ok" id="verdict">
+        <div class="t" id="verdict_t">通过</div>
+        <div class="d" id="verdict_d"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h3>价格阶梯</h3>
+        <svg id="ladder" viewBox="0 0 620 210" width="100%" style="display:block"></svg>
+        <div class="legend">
+          <span><i style="border-color:#7c7a72"></i>开仓</span>
+          <span><i style="border-color:#c97b3f"></i>止损</span>
+          <span><i style="border-color:#2f6f5e"></i>止盈 / 保本</span>
+          <span><i style="border-color:#b06367"></i>强平</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h3>盈亏敏感度（净收益率 vs 价格变动）</h3>
+        <svg id="curve" viewBox="0 0 620 220" width="100%" style="display:block"></svg>
+        <p class="small muted" style="margin:6px 0 0">纵轴为净收益率（已扣手续费与资金费）。曲线跌破 0 的部分即亏损区；强平点之后的盈亏在实际中不会发生。</p>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h3>风险预算</h3>
+        <div class="meter"><div class="fill" id="meter_fill"></div><div class="cap" id="meter_cap"></div></div>
+        <div class="small muted" id="meter_txt"></div>
+        <ul class="warn-list" id="warns"></ul>
+      </div>
+
+      <div class="card">
+        <h3>计算明细</h3>
+        <dl class="kv" style="margin-top:8px">
+          <dt>名义价值</dt><dd class="mono" id="o_notional">-</dd>
+          <dt>持仓数量</dt><dd class="mono" id="o_qty">-</dd>
+          <dt>可下单数量</dt><dd class="mono" id="o_tqty">-</dd>
+          <dt>维持保证金</dt><dd class="mono" id="o_mmr">-</dd>
+          <dt>强平价（原始）</dt><dd class="mono" id="o_liq">-</dd>
+          <dt>强平价（含缓冲）</dt><dd class="mono" id="o_liqb">-</dd>
+          <dt>止损价</dt><dd class="mono" id="o_sl">-</dd>
+          <dt>止盈价</dt><dd class="mono" id="o_tp">-</dd>
+          <dt>保本价</dt><dd class="mono" id="o_be">-</dd>
+          <dt>止损净盈亏</dt><dd class="mono" id="o_slpnl">-</dd>
+          <dt>止盈净盈亏</dt><dd class="mono" id="o_tppnl">-</dd>
+          <dt>盈亏比</dt><dd class="mono" id="o_rr">-</dd>
+          <dt>资金费预估</dt><dd class="mono" id="o_fund">-</dd>
+          <dt>风险占账户</dt><dd class="mono" id="o_acct">-</dd>
+        </dl>
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn" id="copy">复制下单参数 JSON</button>
+          <span class="small muted" id="copy_msg" style="align-self:center"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section style="margin-top:26px">
+  <h2>口径与假设</h2>
+  <p class="note">保证金单位 USDT，逐仓（isolated），U 本位永续。名义价值 = 保证金 × 杠杆；手续费 = 开仓名义价值 × 费率 + 平仓名义价值 × 费率。强平价按 freqtrade 的逐仓口径推导：<span class="mono">liq = (开仓价 ∓ 保证金/数量) / (1 ∓ (维持保证金率 + 手续费率))</span>，并额外加一段缓冲 <span class="mono">|开仓价 − liq| × 缓冲比例</span>，作为「机器人视角的强平价」。</p>
+  <p class="note" style="margin-top:8px">分层维持保证金取自 freqtrade 仓库内的 <span class="mono">binance_leverage_tiers.json</span>（BTCUSDT 共 8 档）。<strong>仓位越大，交易所允许的杠杆上限越低</strong>，超过上限会被直接拒绝。<strong>未计入</strong>：标记价格与最新成交价的偏离、强平手续费、滑点、部分成交。这些都会让真实强平更早发生。</p>
+  <p class="note" style="margin-top:8px">资金费率按「名义价值 × 费率 × 持仓时长 / 8 小时」估算，正费率时多单支付、空单收取。本页只做下单前的风险预计算，不构成投资建议；杠杆交易可能导致本金全部损失。</p>
+</section>
+
+<footer>本页所有计算在浏览器本地完成，不上传任何数据。实时价取自 Binance 公开行情镜像 <span class="mono">data-api.binance.vision</span>（现货最新成交价，与合约价格会有偏离）。</footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TIERS = [
+    {min:0, max:300000, mmr:0.004, maxLev:150},
+    {min:300000, max:800000, mmr:0.005, maxLev:100},
+    {min:800000, max:3000000, mmr:0.0065, maxLev:75},
+    {min:3000000, max:12000000, mmr:0.01, maxLev:50},
+    {min:12000000, max:70000000, mmr:0.02, maxLev:25},
+    {min:70000000, max:100000000, mmr:0.025, maxLev:20},
+    {min:100000000, max:230000000, mmr:0.05, maxLev:10},
+    {min:230000000, max:480000000, mmr:0.1, maxLev:5}
+  ];
+  var QTY_STEP = 0.001;
+  var st = {side:"long", slmode:"price"};
+
+  function $(id){ return document.getElementById(id); }
+  function fmt(v, d){
+    if(v === null || v === undefined || !isFinite(v)) return "-";
+    return v.toLocaleString("en-US", {minimumFractionDigits:(d||0), maximumFractionDigits:(d||0)});
+  }
+  function pct(v, d){ return (v*100).toFixed(d === undefined ? 2 : d) + "%"; }
+
+  function params(){
+    return {
+      side: st.side,
+      slmode: st.slmode,
+      open: parseFloat($("open").value),
+      margin: parseFloat($("margin").value),
+      lev: parseFloat($("lev").value),
+      sl: parseFloat($("sl").value),
+      tp: parseFloat($("tp").value),
+      fee: parseFloat($("fee").value),
+      fr: parseFloat($("fr").value),
+      hours: parseFloat($("hours").value),
+      mmrmode: $("mmrmode").value,
+      mmrManual: parseFloat($("mmr").value),
+      buf: parseFloat($("buf").value),
+      budget: parseFloat($("budget").value),
+      equity: parseFloat($("equity").value)
+    };
+  }
+
+  function tierFor(notional){
+    for(var i=TIERS.length-1;i>=0;i--){ if(notional >= TIERS[i].min) return TIERS[i]; }
+    return TIERS[0];
+  }
+
+  function derive(p){
+    var notional = p.margin * p.lev;
+    var qty = notional / p.open;
+    var tier = tierFor(notional);
+    var mmr = p.mmrmode === "auto" ? tier.mmr : p.mmrManual;
+    var maxLev = p.mmrmode === "auto" ? tier.maxLev : null;
+
+    function pnl(price){
+      var gross = p.side === "long" ? qty*(price - p.open) : qty*(p.open - price);
+      var entryFee = notional * p.fee;
+      var exitFee = qty * price * p.fee;
+      var net = gross - entryFee - exitFee;
+      return {gross:gross, entryFee:entryFee, exitFee:exitFee, net:net, roi:net/p.margin};
+    }
+    function priceForRatio(r){
+      if(p.side === "long"){
+        return (p.margin*r + qty*p.open + notional*p.fee) / (qty*(1 - p.fee));
+      }
+      return (qty*p.open - notional*p.fee - p.margin*r) / (qty*(1 + p.fee));
+    }
+
+    var value = p.margin / qty;
+    var mmt = mmr + p.fee;
+    var liq = p.side === "long" ? (p.open - value)/(1 - mmt) : (p.open + value)/(1 + mmt);
+    if(liq < 0) liq = 0;
+    var buffer = Math.abs(p.open - liq) * p.buf;
+    var liqB = p.side === "long" ? liq + buffer : liq - buffer;
+
+    var slPrice, tpPrice;
+    if(p.slmode === "price"){
+      slPrice = p.side === "long" ? p.open*(1 - p.sl) : p.open*(1 + p.sl);
+      tpPrice = p.side === "long" ? p.open*(1 + p.tp) : p.open*(1 - p.tp);
+    } else {
+      slPrice = priceForRatio(-p.sl);
+      tpPrice = priceForRatio(p.tp);
+    }
+
+    var periods = p.hours / 8;
+    var fundAbs = notional * Math.abs(p.fr) * periods;
+    var fundPnl = (p.side === "long" ? -1 : 1) * notional * p.fr * periods;
+
+    var slP = pnl(slPrice), tpP = pnl(tpPrice);
+    return {
+      notional:notional, qty:qty, tier:tier, mmr:mmr, maxLev:maxLev,
+      tqty: Math.floor(qty/QTY_STEP + 1e-9)*QTY_STEP,
+      pnl:pnl, priceForRatio:priceForRatio,
+      liq:liq, liqB:liqB, slPrice:slPrice, tpPrice:tpPrice,
+      be: priceForRatio(0),
+      sl:slP, tp:tpP, fundAbs:fundAbs, fundPnl:fundPnl,
+      slNetIncl: slP.net + fundPnl, tpNetIncl: tpP.net + fundPnl
+    };
+  }
+
+  function drawLadder(p, d){
+    var svg = $("ladder");
+    var W=620, H=210, padL=24, padR=24, axisY=105;
+    var items = [
+      {v:d.liq, label:"强平(原始)", color:"#b06367"},
+      {v:d.liqB, label:"强平(含缓冲)", color:"#b06367"},
+      {v:d.slPrice, label:"止损", color:"#c97b3f"},
+      {v:p.open, label:"开仓", color:"#7c7a72"},
+      {v:d.be, label:"保本", color:"#2f6f5e"},
+      {v:d.tpPrice, label:"止盈", color:"#2f6f5e"}
+    ];
+    var vals = items.map(function(x){return x.v;}).filter(function(v){return isFinite(v) && v > 0;});
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    var span = (mx - mn) || 1;
+    mn -= span*0.10; mx += span*0.10;
+    function X(v){ return padL + (W - padL - padR) * ((v - mn)/(mx - mn)); }
+
+    var parts = [];
+    parts.push('<line x1="'+padL+'" y1="'+axisY+'" x2="'+(W-padR)+'" y2="'+axisY+'" stroke="#e9e3d6" stroke-width="2"/>');
+    items.sort(function(a,b){ return a.v - b.v; });
+    var ROWS = 4;
+    var lastX = [-999,-999,-999,-999];
+    var yOff = [-34, 34, -62, 62];
+    for(var i=0;i<items.length;i++){
+      var it = items[i];
+      if(!isFinite(it.v) || it.v <= 0) continue;
+      var x = X(it.v);
+      var need = it.label.length > 4 ? 92 : 70;
+      var best = 0, bestGap = -1e9;
+      for(var r=0;r<ROWS;r++){
+        var gap = x - lastX[r];
+        if(gap > need){ best = r; bestGap = gap; break; }
+        if(gap > bestGap){ bestGap = gap; best = r; }
+      }
+      lastX[best] = x;
+      var up = yOff[best] < 0;
+      var ly = axisY + yOff[best];
+      parts.push('<line x1="'+x.toFixed(1)+'" y1="'+axisY+'" x2="'+x.toFixed(1)+'" y2="'+ly.toFixed(1)+'" stroke="'+it.color+'" stroke-width="1.2" stroke-dasharray="3 3"/>');
+      parts.push('<circle cx="'+x.toFixed(1)+'" cy="'+axisY+'" r="4" fill="'+it.color+'"/>');
+      parts.push('<text x="'+x.toFixed(1)+'" y="'+(ly + (up?-4:12)).toFixed(1)+'" text-anchor="middle" font-size="11" fill="'+it.color+'" font-weight="600">'+it.label+'</text>');
+      parts.push('<text x="'+x.toFixed(1)+'" y="'+(ly + (up?-17:25)).toFixed(1)+'" text-anchor="middle" font-size="10.5" fill="#7c7a72">'+fmt(it.v,0)+'</text>');
+    }
+    parts.push('<text x="'+padL+'" y="'+(H-6)+'" font-size="10.5" fill="#7c7a72">低</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(H-6)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">高</text>');
+    svg.innerHTML = parts.join("");
+  }
+
+  function drawCurve(p, d){
+    var svg = $("curve");
+    var W=620, H=220, padL=52, padR=16, padT=14, padB=28;
+    var xmin = Math.min(-0.15, (d.liqB - p.open)/p.open, (d.slPrice - p.open)/p.open);
+    var xmax = Math.max(0.15, (d.tpPrice - p.open)/p.open);
+    xmin = Math.max(xmin, -0.95); xmax = Math.min(xmax, 3);
+    var ys = [];
+    var N = 120;
+    var pts = [];
+    for(var i=0;i<=N;i++){
+      var ch = xmin + (xmax - xmin)*i/N;
+      var price = p.open*(1+ch);
+      var v = d.pnl(price).roi + d.fundPnl/p.margin;
+      pts.push({ch:ch, y:v});
+      ys.push(v);
+    }
+    var ymin = Math.min.apply(null, ys), ymax = Math.max.apply(null, ys);
+    if(ymin === ymax){ ymin -= 1; ymax += 1; }
+    var pad = (ymax - ymin)*0.08;
+    ymin -= pad; ymax += pad;
+    function X(c){ return padL + (W - padL - padR)*((c - xmin)/(xmax - xmin)); }
+    function Y(v){ return padT + (H - padT - padB)*(1 - (v - ymin)/(ymax - ymin)); }
+
+    var parts = [];
+    for(var g=0; g<=4; g++){
+      var gv = ymin + (ymax - ymin)*g/4;
+      var gy = Y(gv).toFixed(1);
+      parts.push('<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="rgba(0,0,0,.05)"/>');
+      parts.push('<text x="'+(padL-6)+'" y="'+(parseFloat(gy)+4)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">'+pct(gv,0)+'</text>');
+    }
+    var zeroY = Y(0);
+    parts.push('<line x1="'+padL+'" y1="'+zeroY.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+zeroY.toFixed(1)+'" stroke="#7c7a72" stroke-width="1.2"/>');
+    var path = "";
+    for(var k=0;k<pts.length;k++){
+      path += (k===0?"M":"L") + X(pts[k].ch).toFixed(1) + " " + Y(pts[k].y).toFixed(1) + " ";
+    }
+    parts.push('<path d="'+path+'" fill="none" stroke="#14171e" stroke-width="1.8"/>');
+    var marks = [
+      {c:(d.slPrice - p.open)/p.open, label:"止损", color:"#c97b3f"},
+      {c:(d.tpPrice - p.open)/p.open, label:"止盈", color:"#2f6f5e"},
+      {c:(d.liqB - p.open)/p.open, label:"强平", color:"#b06367"}
+    ];
+    for(var m=0;m<marks.length;m++){
+      var mk = marks[m];
+      if(mk.c < xmin || mk.c > xmax) continue;
+      var price = p.open*(1+mk.c);
+      var y = d.pnl(price).roi + d.fundPnl/p.margin;
+      var mx = X(mk.c).toFixed(1), my = Y(y).toFixed(1);
+      parts.push('<circle cx="'+mx+'" cy="'+my+'" r="4" fill="'+mk.color+'"/>');
+      parts.push('<text x="'+mx+'" y="'+(parseFloat(my)-9)+'" text-anchor="middle" font-size="10.5" fill="'+mk.color+'" font-weight="600" stroke="#ffffff" stroke-width="3" paint-order="stroke">'+mk.label+'</text>');
+    }
+    parts.push('<text x="'+padL+'" y="'+(H-8)+'" font-size="10.5" fill="#7c7a72">'+pct(xmin,0)+'</text>');
+    parts.push('<text x="'+(W-padR)+'" y="'+(H-8)+'" text-anchor="end" font-size="10.5" fill="#7c7a72">'+pct(xmax,0)+'</text>');
+    parts.push('<text x="'+padL+'" y="'+(padT+10)+'" font-size="10.5" fill="#7c7a72">净收益率</text>');
+    svg.innerHTML = parts.join("");
+  }
+
+  function render(){
+    var p = params();
+    var d = derive(p);
+
+    $("lbl_sl").textContent = p.slmode === "price" ? "止损（价格幅度）" : "止损（保证金收益率）";
+    $("lbl_tp").textContent = p.slmode === "price" ? "止盈（价格幅度）" : "止盈（保证金收益率）";
+    $("v_open").textContent = fmt(p.open,0);
+    $("v_margin").textContent = fmt(p.margin,0);
+    $("v_lev").textContent = p.lev + "x";
+    $("v_sl").textContent = pct(p.sl,1);
+    $("v_tp").textContent = pct(p.tp,1);
+    $("v_fee").textContent = pct(p.fee,3);
+    $("v_fr").textContent = pct(p.fr,3);
+    $("v_hours").textContent = p.hours;
+    $("v_buf").textContent = pct(p.buf,0);
+    $("v_budget").textContent = pct(p.budget,0);
+    $("v_equity").textContent = fmt(p.equity,0);
+    $("v_mmr").textContent = pct(p.mmrManual,2);
+    $("mmr_manual_wrap").style.display = p.mmrmode === "manual" ? "block" : "none";
+
+    if(document.activeElement !== $("sl_price")) $("sl_price").value = d.slPrice.toFixed(2);
+    if(document.activeElement !== $("tp_price")) $("tp_price").value = d.tpPrice.toFixed(2);
+
+    var warns = [];
+    var rejects = 0;
+    if(d.maxLev !== null && p.lev > d.maxLev){
+      rejects++;
+      warns.push({t:"bad", s:"杠杆 " + p.lev + "x 超过该名义价值档位允许的上限 " + d.maxLev + "x，交易所会拒绝下单。建议杠杆 ≤ " + d.maxLev + "x。"});
+    }
+    var slBeyondLiq = p.side === "long" ? d.slPrice <= d.liqB : d.slPrice >= d.liqB;
+    if(slBeyondLiq){
+      rejects++;
+      warns.push({t:"bad", s:"止损价 " + fmt(d.slPrice,2) + " 在强平价（含缓冲）" + fmt(d.liqB,2) + " 的不利一侧：强平会先于止损触发，这个止损等于没设。"});
+    }
+    var lossRatio = Math.abs(d.slNetIncl)/p.margin;
+    if(lossRatio > p.budget){
+      rejects++;
+      var sugMargin = p.margin * p.budget / lossRatio;
+      warns.push({t:"bad", s:"止损净亏损占保证金 " + pct(lossRatio,1) + "，超过风险预算 " + pct(p.budget,0) + "。按当前杠杆与止损位，建议保证金 ≤ " + fmt(sugMargin,0) + " USDT。"});
+    }
+    var rrGross = d.sl.gross !== 0 ? d.tp.gross/Math.abs(d.sl.gross) : null;
+    var rrNet = d.slNetIncl < 0 && d.tpNetIncl > 0 ? d.tpNetIncl/Math.abs(d.slNetIncl) : null;
+    if(rrNet !== null && rrNet < 1){
+      warns.push({t:"w", s:"净盈亏比 " + rrNet.toFixed(2) + " : 1 小于 1，扣完手续费后盈利空间小于亏损空间。"});
+    }
+    var liqDist = Math.abs(d.liqB - p.open)/p.open;
+    if(!slBeyondLiq && liqDist < 0.02){
+      warns.push({t:"w", s:"强平价离开仓价仅 " + pct(liqDist,2) + "，轻微波动就可能被强平。"});
+    }
+    var roundLoss = (d.notional - d.tqty*p.open)/d.notional;
+    if(roundLoss > 0.01){
+      warns.push({t:"w", s:"按下单精度 " + QTY_STEP + " 向下取整后，实际名义价值 " + fmt(d.tqty*p.open,2) + " USDT，比理论值少 " + pct(roundLoss,2) + "。"});
+    }
+    if(p.fee === 0){
+      warns.push({t:"i", s:"手续费率设为 0，盈亏与强平价都会偏乐观。"});
+    }
+    if(p.hours > 0 && p.fr === 0){
+      warns.push({t:"i", s:"已设置持仓时长但资金费率为 0，未计入持仓成本。"});
+    }
+
+    var verdict = rejects > 0 ? "bad" : (warns.some(function(x){return x.t === "w";}) ? "warn" : "ok");
+    var vEl = $("verdict");
+    vEl.className = "verdict " + verdict;
+    $("verdict_t").textContent = verdict === "bad" ? "拒绝下单 · " + rejects + " 项风控不通过" : (verdict === "warn" ? "可下单 · 有警告" : "通过 · 可下单");
+    $("verdict_d").textContent = verdict === "bad"
+      ? "存在硬性风控条件不满足，请按下方建议调整后再下单。"
+      : (verdict === "warn" ? "没有硬性违规，但有需要确认的风险点。" : "仓位、强平距离、风险预算与盈亏比均在可接受范围。");
+
+    var ul = $("warns");
+    ul.innerHTML = warns.length ? warns.map(function(x){
+      return '<li class="' + (x.t === "bad" ? "" : x.t) + '">' + x.s + '</li>';
+    }).join("") : '<li class="i">没有需要提示的风险项。</li>';
+
+    var fillPct = Math.min(1, lossRatio);
+    $("meter_fill").style.width = (fillPct*100).toFixed(1) + "%";
+    $("meter_fill").style.background = lossRatio > p.budget ? "#b06367" : "#2f6f5e";
+    $("meter_cap").style.left = (Math.min(1,p.budget)*100).toFixed(1) + "%";
+    $("meter_txt").textContent = "止损净亏损占保证金 " + pct(lossRatio,2) + "（预算上限 " + pct(p.budget,0) + "，竖线为上限位置）";
+
+    $("o_notional").textContent = fmt(d.notional,2) + " USDT";
+    $("o_qty").textContent = d.qty.toFixed(6) + " BTC";
+    $("o_tqty").innerHTML = d.tqty.toFixed(3) + ' BTC<span class="sub">对应 ' + fmt(d.tqty*p.open,2) + ' USDT</span>';
+    $("o_mmr").innerHTML = pct(d.mmr,2) + (d.maxLev !== null ? '<span class="sub">档位上限 ' + d.maxLev + 'x</span>' : '<span class="sub">手动指定</span>');
+    $("o_liq").innerHTML = fmt(d.liq,2) + '<span class="sub">距开仓 ' + pct((d.liq - p.open)/p.open,2) + '</span>';
+    $("o_liqb").innerHTML = fmt(d.liqB,2) + '<span class="sub">距开仓 ' + pct((d.liqB - p.open)/p.open,2) + '</span>';
+    $("o_sl").innerHTML = fmt(d.slPrice,2) + '<span class="sub">价格变动 ' + pct((d.slPrice - p.open)/p.open,2) + '</span>';
+    $("o_tp").innerHTML = fmt(d.tpPrice,2) + '<span class="sub">价格变动 ' + pct((d.tpPrice - p.open)/p.open,2) + '</span>';
+    $("o_be").textContent = fmt(d.be,2);
+    $("o_slpnl").innerHTML = '<span class="' + (d.slNetIncl < 0 ? "bad" : "hl") + '">' + fmt(d.slNetIncl,2) + ' USDT</span><span class="sub">占保证金 ' + pct(d.slNetIncl/p.margin,2) + '</span>';
+    $("o_tppnl").innerHTML = '<span class="' + (d.tpNetIncl > 0 ? "hl" : "bad") + '">' + fmt(d.tpNetIncl,2) + ' USDT</span><span class="sub">占保证金 ' + pct(d.tpNetIncl/p.margin,2) + '</span>';
+    $("o_rr").innerHTML = (rrNet !== null ? rrNet.toFixed(2) + " : 1" : "-") + '<span class="sub">毛 ' + (rrGross !== null ? rrGross.toFixed(2) : "-") + " : 1</span>";
+    $("o_fund").innerHTML = (p.hours > 0 && p.fr !== 0 ? (d.fundPnl >= 0 ? "+" : "") + fmt(d.fundPnl,2) + " USDT" : "未计入") + '<span class="sub">' + (p.hours > 0 && p.fr !== 0 ? p.hours + " 小时 × " + pct(p.fr,3) + "/8h" : "费率为 0 或时长为 0") + '</span>';
+    $("o_acct").innerHTML = pct(Math.abs(d.slNetIncl)/p.equity,2) + '<span class="sub">账户权益 ' + fmt(p.equity,0) + ' USDT</span>';
+
+    drawLadder(p, d);
+    drawCurve(p, d);
+
+    st.last = {p:p, d:d, verdict:verdict, rejects:rejects, warns:warns};
+  }
+
+  function setSeg(id, val){
+    var btns = $(id).querySelectorAll("button");
+    for(var i=0;i<btns.length;i++){ btns[i].className = (btns[i].getAttribute("data-v") === val) ? "on" : ""; }
+  }
+
+  $("side").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    st.side = v; setSeg("side", v); render();
+  });
+  $("slmode").addEventListener("click", function(e){
+    var v = e.target.getAttribute && e.target.getAttribute("data-v");
+    if(!v) return;
+    st.slmode = v; setSeg("slmode", v); render();
+  });
+
+  ["open","margin","lev","sl","tp","fee","fr","hours","mmr","buf","budget","equity","mmrmode"].forEach(function(id){
+    $(id).addEventListener("input", render);
+    $(id).addEventListener("change", render);
+  });
+
+  function priceToPct(price, kind){
+    var p = params();
+    var d = derive(p);
+    if(p.slmode === "price"){
+      var adverse = kind === "sl";
+      var move = p.side === "long"
+        ? (adverse ? (p.open - price)/p.open : (price - p.open)/p.open)
+        : (adverse ? (price - p.open)/p.open : (p.open - price)/p.open);
+      return move;
+    }
+    var r = d.pnl(price).roi;
+    return kind === "sl" ? -r : r;
+  }
+
+  function onPriceInput(kind){
+    var el = $(kind + "_price");
+    var price = parseFloat(el.value);
+    if(!isFinite(price) || price <= 0) return;
+    var v = priceToPct(price, kind);
+    var slider = $(kind);
+    var min = parseFloat(slider.min), max = parseFloat(slider.max);
+    if(v < min || v > max){
+      $("copy_msg").textContent = "换算后幅度 " + pct(v,2) + " 超出滑块范围 " + pct(min,1) + "–" + pct(max,1);
+      return;
+    }
+    slider.value = v;
+    render();
+  }
+  $("sl_price").addEventListener("input", function(){ onPriceInput("sl"); });
+  $("tp_price").addEventListener("input", function(){ onPriceInput("tp"); });
+
+  $("live").addEventListener("click", function(){
+    $("live_msg").textContent = "正在拉取…";
+    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT")
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var price = parseFloat(j.price);
+        $("open").value = Math.round(price/100)*100;
+        $("live_msg").textContent = "已填入现货最新成交价 " + fmt(price,2) + "（合约价格会有偏离）";
+        render();
+      })
+      .catch(function(err){
+        $("live_msg").textContent = "拉取失败：" + err.message + "。可手动输入开仓价。";
+      });
+  });
+
+  $("reset").addEventListener("click", function(){
+    var defaults = {open:46000, margin:1000, lev:5, sl:0.03, tp:0.06, fee:0.0005, fr:0, hours:0, buf:0.05, budget:0.2, equity:10000, mmr:0.004, mmrmode:"auto"};
+    for(var k in defaults){ $(k).value = defaults[k]; }
+    st.side = "long"; st.slmode = "price";
+    setSeg("side","long"); setSeg("slmode","price");
+    $("live_msg").textContent = "";
+    render();
+  });
+
+  $("copy").addEventListener("click", function(){
+    if(!st.last) return;
+    var p = st.last.p, d = st.last.d;
+    var out = {
+      symbol: "BTCUSDT", side: p.side, entry_price: p.open, margin_usdt: p.margin, leverage: p.lev,
+      notional_usdt: +d.notional.toFixed(2), quantity_btc: +d.qty.toFixed(6), tradable_quantity_btc: +d.tqty.toFixed(3),
+      stop_loss: +d.slPrice.toFixed(2), take_profit: +d.tpPrice.toFixed(2),
+      liquidation_price_raw: +d.liq.toFixed(2), liquidation_price_buffered: +d.liqB.toFixed(2),
+      maintenance_margin_rate: d.mmr, fee_rate: p.fee, funding_rate_8h: p.fr, holding_hours: p.hours,
+      stop_loss_net_pnl: +d.slNetIncl.toFixed(2), take_profit_net_pnl: +d.tpNetIncl.toFixed(2),
+      risk_budget_pct: p.budget, account_equity_usdt: p.equity,
+      verdict: st.last.verdict, reject_count: st.last.rejects,
+      warnings: st.last.warns.map(function(x){ return x.s; })
+    };
+    var txt = JSON.stringify(out, null, 2);
+    function done(){ $("copy_msg").textContent = "已复制 " + txt.length + " 字符"; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, function(){
+        $("copy_msg").textContent = "复制失败，请检查浏览器权限";
+      });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch(e){ $("copy_msg").textContent = "复制失败"; }
+      document.body.removeChild(ta);
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

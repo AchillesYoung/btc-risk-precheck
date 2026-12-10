@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "btc-risk-precheck"
+version = "0.1.0"
+description = "BTC U 本位永续合约下单前风控预计算：仓位规模、强平价与缓冲、止损止盈净盈亏、盈亏比、风险预算"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "AchillesYoung" }]
+keywords = ["trading", "risk-management", "bitcoin", "futures", "liquidation", "crypto"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Office/Business :: Financial :: Investment",
+]
+
+[tool.setuptools]
+py-modules = ["riskcalc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
