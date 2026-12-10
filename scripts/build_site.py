@@ -88,19 +88,30 @@ def build() -> int:
     return 0
 
 
+class PrettyHandler(http.server.SimpleHTTPRequestHandler):
+    """把 /foo 解析到 /foo.html，与 Cloudflare Pages 的无后缀 URL 行为一致。"""
+
+    def translate_path(self, path):
+        clean = path.split("?", 1)[0].split("#", 1)[0]
+        target = super().translate_path(clean)
+        if os.path.isdir(target):
+            return target
+        if not os.path.splitext(target)[1] and os.path.isfile(target + ".html"):
+            return target + ".html"
+        return target
+
+    def log_message(self, *args):  # 静音访问日志
+        pass
+
+
 def serve(port: int, host: str = "127.0.0.1") -> int:
     os.chdir(SITE)
-    handler = http.server.SimpleHTTPRequestHandler
-
-    class Handler(handler):
-        def log_message(self, *args):  # 静音访问日志
-            pass
 
     class Server(socketserver.TCPServer):
         allow_reuse_address = True
 
     shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
-    with Server((host, port), Handler) as httpd:
+    with Server((host, port), PrettyHandler) as httpd:
         print(f"本地预览：http://{shown}:{port}/  (Ctrl+C 结束)")
         if host in ("0.0.0.0", ""):
             print("已监听所有网卡，同一局域网内的手机也能访问")

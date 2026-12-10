@@ -95,21 +95,55 @@ python3 scripts/calc_position.py --side long --entry-live --margin 1000 --lev 5 
 
 ```
 .
-├── riskcalc.py              # 计算核心（纯函数）
+├── index.html                # 站点入口页
+├── risk-precheck.html        # 单笔精简版计算器
+├── risk-precheck-designs.html# 三套设计方案（A 交易台 / B 瑞士网格 / C 决策卡）
+├── freqtrade-deep-dive.html  # freqtrade 架构与风控源码级拆解
+├── favicon.svg
+├── fonts/                    # 自托管字体（仅 latin / latin-ext 子集）
+├── klines/                   # K 线截图 + klines.js 元数据
+├── riskcalc.py               # 计算核心（纯函数）
 ├── scripts/
 │   ├── calc_position.py      # 命令行计算器
 │   ├── fetch_klines.py       # 拉 K 线落 CSV（分页 + 退避重试）
-│   └── render_klines.py      # 渲染叠加 EMA20 的 K 线截图
+│   ├── render_klines.py      # 渲染叠加 EMA20 的 K 线截图
+│   ├── fetch_fonts.py        # 抓取 Google Fonts 并自托管到 fonts/
+│   └── build_site.py         # 组装 site/ 发布目录，并提供本地预览
 ├── tests/
 │   └── test_riskcalc.py      # 单元测试
-├── risk-precheck.html        # 单页版计算器
-├── risk-precheck-designs.html# 三套设计方案（A 交易台 / B 瑞士网格 / C 决策卡）
-├── freqtrade-deep-dive.html  # freqtrade 架构与风控源码级拆解
-└── klines/                   # 运行时生成：K 线截图 + 元数据（不入库）
+└── site/                     # 构建产物（不入库）
 ```
 
-`klines/` 由 `scripts/render_klines.py` 生成，是运行时产物，不纳入版本库。
-克隆后跑一次该脚本，页面左侧的 K 线列即可点亮。
+`site/` 是 `python3 scripts/build_site.py` 的产物，不纳入版本库。
+`fonts/` 与 `klines/` 纳入版本库：前者保证国内访问时字体不走形，后者是页面左侧 K 线列的数据来源。
+
+---
+
+## 部署
+
+线上地址：<https://btc-risk-precheck.pages.dev>
+
+页面、字体与 K 线截图全部自托管在同一域名下，静态托管，无后端、无鉴权。
+
+```bash
+# 本地预览（--host 0.0.0.0 可让同一局域网的手机访问）
+python3 scripts/build_site.py --serve --port 8765 --host 0.0.0.0
+
+# 部署到 Cloudflare Pages（需先 wrangler login）
+python3 scripts/build_site.py
+wrangler pages deploy site --project-name btc-risk-precheck --branch main
+```
+
+`.github/workflows/update-klines.yml` 每 2 小时重新渲染 K 线截图并推回仓库；
+若要让它同时触发 Pages 重建，在 Pages 项目里连一次 GitHub 仓库，
+或改用 `wrangler pages deploy` 写进该工作流。
+
+### 国内访问
+
+站点托管在 Cloudflare 免费网络上，**没有大陆节点**，境内访问存在抖动
+（实测同一资源 3 次请求有 2 次超时）。若主要受众在国内，绑自有域名
+可降低被干扰概率：子域名只需一条 CNAME 指向 `<项目>.pages.dev`，
+根域名则需把 NS 改到 Cloudflare。两种方式都不需要 ICP 备案。
 
 ---
 
