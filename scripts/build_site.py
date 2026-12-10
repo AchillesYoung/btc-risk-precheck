@@ -88,7 +88,7 @@ def build() -> int:
     return 0
 
 
-def serve(port: int) -> int:
+def serve(port: int, host: str = "127.0.0.1") -> int:
     os.chdir(SITE)
     handler = http.server.SimpleHTTPRequestHandler
 
@@ -99,8 +99,11 @@ def serve(port: int) -> int:
     class Server(socketserver.TCPServer):
         allow_reuse_address = True
 
-    with Server(("127.0.0.1", port), Handler) as httpd:
-        print(f"本地预览：http://127.0.0.1:{port}/  (Ctrl+C 结束)")
+    shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
+    with Server((host, port), Handler) as httpd:
+        print(f"本地预览：http://{shown}:{port}/  (Ctrl+C 结束)")
+        if host in ("0.0.0.0", ""):
+            print("已监听所有网卡，同一局域网内的手机也能访问")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
@@ -112,13 +115,18 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true", help="生成后启动本地预览服务器")
     parser.add_argument("--port", type=int, default=8765, help="预览端口")
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="监听地址；默认只允许本机，局域网设备访问用 0.0.0.0",
+    )
     args = parser.parse_args()
 
     code = build()
     if code != 0:
         return code
     if args.serve:
-        return serve(args.port)
+        return serve(args.port, args.host)
     return 0
 
 
