@@ -37,9 +37,16 @@ def human(size: float) -> str:
 
 
 def build() -> int:
+    # 只清空目录内容，保留 site/ 本身：否则正在运行的预览服务器 cwd 会指向已删除的 inode
     if os.path.isdir(SITE):
-        shutil.rmtree(SITE)
-    os.makedirs(SITE)
+        for entry in os.listdir(SITE):
+            path = os.path.join(SITE, entry)
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+    else:
+        os.makedirs(SITE)
 
     missing = []
     for name in PAGES:

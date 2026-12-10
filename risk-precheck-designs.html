@@ -787,6 +787,8 @@ body[data-theme="A"] .side > *{margin-bottom:0 !important}
 body[data-theme="A"] .side > .fold{margin-bottom:0}
 body[data-theme="C"] .side{display:flex;flex-direction:column;gap:14px;min-width:0}
 body[data-theme="C"] .side > *{margin-bottom:0}
+/* 禁用态：实时价拉取中，按钮不再响应悬停 */
+.btn:disabled{opacity:.45;cursor:not-allowed;pointer-events:none;transform:none}
 </style>
 </head>
 <body data-theme="A">
@@ -1876,16 +1878,35 @@ body[data-theme="C"] .side > *{margin-bottom:0}
   $("tp_price").addEventListener("input", function(){ onPriceInput("tp"); });
 
   $("live").addEventListener("click", function(){
-    $("live_msg").textContent = "拉取中…";
-    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT")
-      .then(function(r){ return r.json(); })
+    var btn = this;
+    btn.disabled = true;
+    $("live_msg").textContent = "正在拉取…";
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
+    var done = function(msg, ok){
+      if (timer) clearTimeout(timer);
+      btn.disabled = false;
+      $("live_msg").textContent = msg;
+      if (ok) render();
+    };
+    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT", ctrl ? {signal: ctrl.signal} : undefined)
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function(j){
         var price = parseFloat(j.price);
-        $("open").value = Math.round(price/100)*100;
-        $("live_msg").textContent = "现货最新价 " + fmt(price,2);
-        render();
+        if(!isFinite(price)) throw new Error("返回价格无效");
+        var el = $("open");
+        var want = Math.round(price/100)*100;
+        var got = want < Number(el.min) ? Number(el.min) : (want > Number(el.max) ? Number(el.max) : want);
+        el.value = got;
+        done("已填入现货最新价 " + fmt(price,2) + (got === want ? "" : "（滑块已贴到边界 " + got + "）"), true);
       })
-      .catch(function(err){ $("live_msg").textContent = "拉取失败：" + err.message; });
+      .catch(function(err){
+        var raw = (err && err.message) ? err.message : "";
+        var why = (err && err.name === "AbortError") ? "请求超时"
+                : (/failed to fetch|networkerror|load failed/i.test(raw) ? "网络不可达"
+                : (raw ? raw : "网络错误"));
+        done("拉取失败：" + why + "，可手动输入当前价", false);
+      });
   });
 
   $("reset").addEventListener("click", function(){

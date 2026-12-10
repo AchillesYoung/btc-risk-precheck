@@ -82,6 +82,8 @@ select{width:100%}
 footer{margin-top:32px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 svg text{font-family:'Outfit',-apple-system,'PingFang SC',sans-serif}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* 禁用态：实时价拉取中，按钮不再响应悬停 */
+.btn:disabled{opacity:.45;cursor:not-allowed;pointer-events:none;transform:none}
 @media(max-width:640px){.row2{grid-template-columns:1fr}}
 </style>
 </head>
@@ -624,17 +626,31 @@ svg text{font-family:'Outfit',-apple-system,'PingFang SC',sans-serif}
   $("tp_price").addEventListener("input", function(){ onPriceInput("tp"); });
 
   $("live").addEventListener("click", function(){
+    var btn = this;
+    btn.disabled = true;
     $("live_msg").textContent = "正在拉取…";
-    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT")
-      .then(function(r){ return r.json(); })
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
+    var done = function(msg, ok){
+      if (timer) clearTimeout(timer);
+      btn.disabled = false;
+      $("live_msg").textContent = msg;
+      if (ok) render();
+    };
+    fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT", ctrl ? {signal: ctrl.signal} : undefined)
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function(j){
         var price = parseFloat(j.price);
+        if(!isFinite(price)) throw new Error("返回价格无效");
         $("open").value = Math.round(price/100)*100;
-        $("live_msg").textContent = "已填入现货最新成交价 " + fmt(price,2) + "（合约价格会有偏离）";
-        render();
+        done("已填入现货最新成交价 " + fmt(price,2) + "（合约价格会有偏离）", true);
       })
       .catch(function(err){
-        $("live_msg").textContent = "拉取失败：" + err.message + "。可手动输入开仓价。";
+        var raw = (err && err.message) ? err.message : "";
+        var why = (err && err.name === "AbortError") ? "请求超时"
+                : (/failed to fetch|networkerror|load failed/i.test(raw) ? "网络不可达"
+                : (raw ? raw : "网络错误"));
+        done("拉取失败：" + why + "，可手动输入开仓价", false);
       });
   });
 
