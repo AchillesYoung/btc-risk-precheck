@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""把仓库根目录的页面组装成可直接托管的 site/ 目录。
+
+Cloudflare Pages 与 GitHub Pages 都要求「发布目录根部有 index.html」。
+仓库根目录同时放着 Python 源码与测试，不适合直接整目录发布，
+所以由本脚本挑选需要上线的文件，汇总到 site/。
+
+用法:
+    python3 scripts/build_site.py          # 生成 site/
+    python3 scripts/build_site.py --serve  # 生成后起本地静态服务器预览
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.server
+import os
+import shutil
+import socketserver
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SITE = os.path.join(ROOT, "site")
+
+PAGES = (
+    "index.html",
+    "risk-precheck-designs.html",
+    "risk-precheck.html",
+    "freqtrade-deep-dive.html",
+    "favicon.svg",
+)
+ASSET_DIRS = ("fonts", "klines")
+
+
+def human(size: float) -> str:
+    return f"{size / 1024:.1f} KB" if size < 1024 * 1024 else f"{size / 1024 / 1024:.1f} MB"
+
+
+def build() -> int:
+    if os.path.isdir(SITE):
+        shutil.rmtree(SITE)
+    os.makedirs(SITE)
+
+    missing = []
+    for name in PAGES:
+        src = os.path.join(ROOT, name)
+        if not os.path.isfile(src):
+            missing.append(name)
+            continue
+        shutil.copy2(src, os.path.join(SITE, name))
+
+    for name in ASSET_DIRS:
+        src = os.path.join(ROOT, name)
+        if not os.path.isdir(src):
+            missing.append(f"{name}/")
+            continue
+        shutil.copytree(src, os.path.join(SITE, name))
+
+    if missing:
+        print("缺少以下文件，未生成完整站点：", file=sys.stderr)
+        for item in missing:
+            print(f"  - {item}", file=sys.stderr)
+        return 1
+
+    total = 0
+    count = 0
+    for dirpath, _dirnames, filenames in os.walk(SITE):
+        for filename in filenames:
+            total += os.path.getsize(os.path.join(dirpath, filename))
+            count += 1
+
+    print(f"站点就绪：site/ 共 {count} 个文件 / {human(total)}")
+    for name in PAGES:
+        path = os.path.join(SITE, name)
+        print(f"  {name:28s} {human(os.path.getsize(path))}")
+    for name in ASSET_DIRS:
+        sub = os.path.join(SITE, name)
+        files = os.listdir(sub)
+        size = sum(os.path.getsize(os.path.join(sub, f)) for f in files)
+        print(f"  {name + '/':28s} {len(files)} 个文件 / {human(size)}")
+    return 0
+
+
+def serve(port: int) -> int:
+    os.chdir(SITE)
+    handler = http.server.SimpleHTTPRequestHandler
+
+    class Handler(handler):
+        def log_message(self, *args):  # 静音访问日志
+            pass
+
+    class Server(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    with Server(("127.0.0.1", port), Handler) as httpd:
+        print(f"本地预览：http://127.0.0.1:{port}/  (Ctrl+C 结束)")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\n已停止")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--serve", action="store_true", help="生成后启动本地预览服务器")
+    parser.add_argument("--port", type=int, default=8765, help="预览端口")
+    args = parser.parse_args()
+
+    code = build()
+    if code != 0:
+        return code
+    if args.serve:
+        return serve(args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -9,8 +9,7 @@ venv/
 
 # 运行产物
 data/
-klines/*.png
-klines/klines.js
+site/
 
 # 编辑器 / 系统
 .DS_Store
