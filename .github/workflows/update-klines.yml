@@ -1,0 +1,54 @@
+name: 更新 K 线截图
+
+# 每 2 小时刷新一次 K 线截图并推回仓库。
+# 推送会连带触发 Cloudflare Pages 的 Git 集成自动重建，线上截图随之更新。
+# 只监听定时与手动触发，不监听 push，避免自己触发自己形成循环。
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: klines
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: 渲染并提交
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 定位无头浏览器
+        run: |
+          for c in /usr/bin/google-chrome-stable /usr/bin/google-chrome /usr/bin/chromium; do
+            if [ -x "$c" ]; then echo "CHROME_BIN=$c" >> "$GITHUB_ENV"; break; fi
+          done
+          echo "Chrome: ${CHROME_BIN:-未找到，将尝试默认候选路径}"
+
+      - name: 渲染 K 线截图
+        run: python3 scripts/render_klines.py --out klines
+
+      - name: 提交更新
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --autostash origin main
+          git add klines/
+          if git diff --cached --quiet; then
+            echo "K 线数据无变化，跳过提交"
+          else
+            git commit -m "chore: 更新 K 线截图 $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push origin main
+            echo "已推送，Cloudflare Pages 将自动重建"
+          fi

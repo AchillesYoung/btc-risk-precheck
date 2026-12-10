@@ -33,9 +33,15 @@ WARMUP = 120
 EMA_PERIOD = 20
 
 CHROME_CANDIDATES = [
+    os.environ.get("CHROME_BIN", ""),
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium-browser",
 ]
 
 # 中性色: 深底浅底都够对比
@@ -48,9 +54,12 @@ C_GRID = "rgba(138,148,163,.20)"
 
 def find_chrome():
     for p in CHROME_CANDIDATES:
-        if os.path.exists(p):
+        if p and os.path.exists(p):
             return p
-    raise SystemExit("找不到 Chrome/Chromium/Edge, 无法渲染截图")
+    raise SystemExit(
+        "找不到 Chrome/Chromium/Edge, 无法渲染截图"
+        "（可用 CHROME_BIN 环境变量指定可执行文件路径）"
+    )
 
 
 def http_get_json(url, timeout=20, retries=5):
