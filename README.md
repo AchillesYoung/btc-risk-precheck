@@ -99,6 +99,7 @@ python3 scripts/calc_position.py --side long --entry-live --margin 1000 --lev 5 
 ├── risk-precheck.html        # 单笔精简版计算器
 ├── risk-precheck-designs.html# 三套设计方案（A 交易台 / B 瑞士网格 / C 决策卡）
 ├── freqtrade-deep-dive.html  # freqtrade 架构与风控源码级拆解
+├── rsi-field-guide.html      # RSI 跨市场实战手册（真实回测：加密/美股/外汇对比）
 ├── favicon.svg
 ├── fonts/                    # 自托管字体（仅 latin / latin-ext 子集）
 ├── klines/                   # K 线截图 + klines.js 元数据

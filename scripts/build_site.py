@@ -32,6 +32,7 @@ PAGES = (
     "risk-precheck-designs.html",
     "risk-precheck.html",
     "freqtrade-deep-dive.html",
+    "rsi-field-guide.html",
     "favicon.svg",
 )
 ASSET_DIRS = ("fonts", "klines")
