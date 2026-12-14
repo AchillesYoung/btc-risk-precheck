@@ -228,8 +228,109 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
   </div>
 </section>
 
+
 <section>
-  <h2 class="serif">七、实战规则</h2>
+  <h2 class="serif">七、周期怎么选：N 决定的是"看多长的历史"，不是"准不准"</h2>
+  <p class="note">RSI(N) 里的 N 是回看的 K 线根数。N 短 = 只看最近几根，灵敏、信号多、单次幅度小；N 长 = 平滑、信号少、单次幅度大。下面是 N ∈ {2,5,7,9,12,14,21,24} 的完整扫描，信号后固定前瞻 20 根。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="l">周期 N</th>
+        <th colspan="2">标普 500 · 超卖做多</th>
+        <th colspan="2">BTC · 超卖做多</th>
+        <th colspan="2">EUR/USD · 超卖做多</th>
+        <th colspan="2">标普 500 · 超买做空</th>
+      </tr>
+      <tr>
+        <th class="l"></th>
+        <th>均值 / 胜率</th><th>信号数</th>
+        <th>均值 / 胜率</th><th>信号数</th>
+        <th>均值 / 胜率</th><th>信号数</th>
+        <th>均值 / 胜率</th><th>信号数</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td class="nm">RSI(2)</td>
+        <td class="num pos">+1.29% / 68%</td><td class="num dim">337</td>
+        <td class="num neg">-0.31% / 50%</td><td class="num dim">159</td>
+        <td class="num neg">-0.06% / 49%</td><td class="num dim">1143</td>
+        <td class="num pos">-0.84% / 33%</td><td class="num dim">512</td></tr>
+      <tr><td class="nm">RSI(5)</td>
+        <td class="num pos">+1.60% / 69%</td><td class="num dim">110</td>
+        <td class="num neg">-0.66% / 49%</td><td class="num dim">63</td>
+        <td class="num neg">-0.26% / 44%</td><td class="num dim">444</td>
+        <td class="num pos">-0.64% / 31%</td><td class="num dim">230</td></tr>
+      <tr><td class="nm">RSI(7)</td>
+        <td class="num pos">+1.66% / 69%</td><td class="num dim">65</td>
+        <td class="num neg">-1.17% / 48%</td><td class="num dim">33</td>
+        <td class="num neg">-0.05% / 50%</td><td class="num dim">272</td>
+        <td class="num pos">-0.86% / 31%</td><td class="num dim">135</td></tr>
+      <tr><td class="nm">RSI(9)</td>
+        <td class="num pos">+2.06% / 71%</td><td class="num dim">38</td>
+        <td class="num neg">-0.50% / 50%</td><td class="num dim">24</td>
+        <td class="num neg">-0.26% / 47%</td><td class="num dim">162</td>
+        <td class="num pos">-1.03% / 27%</td><td class="num dim">95</td></tr>
+      <tr><td class="nm">RSI(12)</td>
+        <td class="num pos">+2.37% / 80%</td><td class="num dim">20</td>
+        <td class="num pos">+2.34% / 55%</td><td class="num dim">11</td>
+        <td class="num neg">-0.31% / 33%</td><td class="num dim">94</td>
+        <td class="num pos">-1.11% / 24%</td><td class="num dim">55</td></tr>
+      <tr><td class="nm">RSI(14)</td>
+        <td class="num pos">+1.65% / 71%</td><td class="num dim">14</td>
+        <td class="num neg">-3.25% / 29%</td><td class="num dim">7</td>
+        <td class="num neg">-0.41% / 44%</td><td class="num dim">68</td>
+        <td class="num pos">-1.00% / 36%</td><td class="num dim">36</td></tr>
+      <tr><td class="nm">RSI(21)</td>
+        <td class="num pos">+2.93% / 75%</td><td class="num dim">4</td>
+        <td class="num neg">-9.19% / 25%</td><td class="num dim">4</td>
+        <td class="num neg">-1.22% / 22%</td><td class="num dim">27</td>
+        <td class="num pos">-0.43% / 29%</td><td class="num dim">17</td></tr>
+      <tr><td class="nm">RSI(24)</td>
+        <td class="num pos">+2.93% / 75%</td><td class="num dim">4</td>
+        <td class="num neg">-8.76% / 25%</td><td class="num dim">4</td>
+        <td class="num neg">-0.99% / 27%</td><td class="num dim">22</td>
+        <td class="num neg">+0.44% / 50%</td><td class="num dim">10</td></tr>
+    </tbody>
+  </table>
+
+  <p class="note" style="margin-top:16px">读这张表最该注意的不是胜率，而是<b>信号数那一列</b>：标普 10 年里，RSI(2) 触发 337 次，RSI(14) 只有 14 次，RSI(24) 剩 4 次。周期每翻一倍，一年能拿到的信号就少一半以上。<b>周期选择的真正代价是交易频率和样本量，不是准确率</b>——标普上从 N=2 到 N=12，超卖做多的胜率都在 68%~80% 之间，没有稳定差异。</p>
+
+  <h3 style="font-size:17px;margin:30px 0 8px">换周期就必须换阈值：70/30 只属于 RSI(14)</h3>
+  <p class="note">70/30 是 Wilder 给股指日线定的经验值。换个周期后，RSI 的实际分布完全不同——RSI(2) 在标普上的 10%/90% 分位是 <b>11/95</b>，也就是说它得冲到 95 才算"超买"，用 70 去卡它毫无意义。</p>
+  <table>
+    <thead>
+      <tr><th class="l">周期 N</th><th>标普 500 · 10/90 分位</th><th>BTC · 10/90 分位</th><th>EUR/USD · 10/90 分位</th><th class="l">固定 70/30 是否匹配</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="nm">RSI(2)</td><td class="num">11 / 95</td><td class="num">8 / 92</td><td class="num">7 / 93</td><td class="l nm">完全错位</td></tr>
+      <tr><td class="nm">RSI(5)</td><td class="num">29 / 81</td><td class="num">24 / 77</td><td class="num">22 / 78</td><td class="l nm">偏低</td></tr>
+      <tr><td class="nm">RSI(7)</td><td class="num">33 / 77</td><td class="num">28 / 73</td><td class="num">27 / 74</td><td class="l nm">略偏</td></tr>
+      <tr><td class="nm">RSI(9)</td><td class="num">36 / 74</td><td class="num">30 / 70</td><td class="num">30 / 71</td><td class="l nm">接近</td></tr>
+      <tr><td class="nm">RSI(14)</td><td class="num">40 / 70</td><td class="num">34 / 67</td><td class="num">34 / 67</td><td class="l nm">基本匹配</td></tr>
+      <tr><td class="nm">RSI(21)</td><td class="num">43 / 67</td><td class="num">37 / 64</td><td class="num">37 / 64</td><td class="l nm">偏保守</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:14px">这一栏直接解释了 BTC 的诡异现象：<b>BTC 日线 RSI(14) 用固定 30 卡超卖，胜率只有 29%（做多是亏的）；换成该市场的 10% 分位 34 之后，胜率回到 46%，至少不再崩</b>。固定 30 在 BTC 上抓到的全是真正的崩盘时刻，而那些恰恰是"跌了还会继续跌"的时刻。</p>
+
+  <h3 style="font-size:17px;margin:30px 0 8px">多周期共振：短周期定时机，长周期定方向</h3>
+  <table>
+    <thead>
+      <tr><th class="l">策略（做多，20 根后）</th><th>标普 500</th><th>纳斯达克</th><th>BTC</th><th>EUR/USD</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="nm">单周期 RSI(14) ≤ 30</td><td class="num pos">67% · n=18</td><td class="num">52% · n=217</td><td class="num neg">43% · n=14</td><td class="num neg">42% · n=120</td></tr>
+      <tr><td class="nm">单周期 RSI(2) ≤ 30</td><td class="num pos">67% · n=258</td><td class="num">58% · n=1498</td><td class="num">49% · n=118</td><td class="num">47% · n=837</td></tr>
+      <tr><td class="nm">共振 RSI(7) ≤ 30 且 RSI(14) &lt; 50</td><td class="num pos">69% · n=77</td><td class="num">58% · n=556</td><td class="num">44% · n=41</td><td class="num">46% · n=325</td></tr>
+      <tr><td class="nm">共振 RSI(2) ≤ 30 且 RSI(14) &lt; 50</td><td class="num pos">69% · n=156</td><td class="num">56% · n=1012</td><td class="num">48% · n=90</td><td class="num">48% · n=646</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:14px">共振的价值在于<b>过滤而非改变方向</b>：标普上单用 RSI(2) 胜率 67%、258 个信号；加上 RSI(14) 方向过滤后胜率升到 69%，信号减到 156 个——你做的是<b>同样的判断，但少做一半交易</b>。纳指 55 年样本上结论一致。</p>
+</section>
+
+<section>
+  <h2 class="serif">八、实战规则</h2>
+  <p class="note">先按市场分类，再按周期。周期怎么选见上一章。</p>
   <h3 style="font-size:16px;margin:0 0 6px">美股</h3>
   <ol class="rules" style="margin-bottom:22px">
     <li><b>指数只在超卖做多方向用 RSI，超买做空要非常克制。</b>标普 10 年里超卖做多胜率 69%、均值 +0.92%；超买做空胜率仅 35%，靠的是少数几次大回调的赔率，需要比正常仓位更小的止损容错。</li>
@@ -259,7 +360,7 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
 </section>
 
 <section>
-  <h2 class="serif">八、落到你的下单工具上</h2>
+  <h2 class="serif">九、落到你的下单工具上</h2>
   <p class="note">你的风控预计算页现在能算仓位、强平、盈亏比，但不含任何市场状态信息。RSI 恰好是「这笔单该不该重、该不该现在加」的最直接依据。</p>
   <div class="cards">
     <div class="box">
