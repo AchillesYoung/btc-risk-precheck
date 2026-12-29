@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: klines
@@ -39,6 +40,13 @@ jobs:
       - name: 渲染 K 线截图
         run: python3 scripts/render_klines.py --out klines
 
+      - name: 提取本次快照时间
+        # 渲染完把 klines.js 里的 stamp 存到 GITHUB_ENV, 给后面的监控/告警步骤用
+        run: |
+          STAMP=$(python3 -c "import json,re,sys; t=open('klines/klines.js',encoding='utf-8').read(); print(re.search(r'\"stamp\":\s*\"([^\"]+)\"', t).group(1))")
+          echo "KLINES_STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "本次快照: $STAMP"
+
       - name: 提交更新
         run: |
           git config user.name "github-actions[bot]"
@@ -50,5 +58,31 @@ jobs:
           else
             git commit -m "chore: 更新 K 线截图 $(date -u +'%Y-%m-%d %H:%M UTC')"
             git push origin main
-            echo "已推送，Cloudflare Pages 将自动重建"
+            echo "已推送"
+          fi
+
+      - name: 主动触发 Cloudflare Pages 重建
+        # 不再只依赖 Pages 感知 push: 有 deploy hook 就主动 POST 一下, 授权失效类故障自然消失。
+        # Deploy Hook 在 Cloudflare 后台 Pages → Settings → Builds & deployments → Deploy hooks 创建,
+        # 配到仓库 Secrets.CLOUDFLARE_PAGES_DEPLOY_HOOK。没配就跳过。
+        if: env.CLOUDFLARE_DEPLOY_HOOK != ''
+        env:
+          CLOUDFLARE_DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_PAGES_DEPLOY_HOOK }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 -X POST "$CLOUDFLARE_DEPLOY_HOOK")
+          echo "deploy hook HTTP $code"
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then
+            echo "::warning::Pages deploy hook 返回 $code, 自动重建可能未触发"
+          fi
+
+      - name: 检查线上快照是否跟上
+        # 等 Pages 构建 + CDN 刷新通常要 1~3 分钟, 给 3 分钟再探测; 落后就发 Issue 告警 (不 fail CI)。
+        # Cloudflare Pages 分配线 (SITE_URL 可在仓库 Variables 覆盖)。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://btc-risk-precheck.pages.dev' }}
+        run: |
+          echo "等待 180s 让 Pages 完成重建..."
+          sleep 180
+          python3 scripts/check_site_freshness.py --stamp "$KLINES_STAMP"
           fi
