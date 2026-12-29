@@ -464,7 +464,7 @@ body[data-theme="A"] .kl-h{display:flex;justify-content:space-between;align-item
   font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:5px}
 body[data-theme="A"] .kl-h b{color:var(--ink);font-weight:700;letter-spacing:.06em}
 body[data-theme="A"] .kl-h .v{color:var(--accent);font-weight:500}
-body[data-theme="A"] .kl img{display:block;width:100%;height:auto}
+body[data-theme="A"] .kl img,body[data-theme="A"] .kl canvas.kl-canvas{display:block;width:100%;height:auto}
 body[data-theme="A"] .kl-s{display:flex;justify-content:space-between;gap:6px;
   font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--muted);margin-top:4px}
 body[data-theme="A"] .kl-s i{font-style:normal;color:var(--accent)}
@@ -1030,30 +1030,7 @@ body[data-theme="C"] .side > *{margin-bottom:0}
 
 </div>
 
-<script src="klines/klines.js"></script>
-<script>
-/* K 线截图列：由 scripts/render_klines.py 生成的 klines/klines.js 驱动。
-   截图文件缺失时整列留空，不影响其余功能。 */
-(function(){
-  var box = document.getElementById("klines");
-  var K = window.__KL;
-  if(!box || !K || !K.charts) return;
-  function money(v){ return Number(v).toLocaleString("en-US",{maximumFractionDigits:0}); }
-  function dev(c){ var d = (c.close - c.ema20) / c.ema20 * 100; return (d >= 0 ? "+" : "") + d.toFixed(1) + "%"; }
-  var h = '<div class="kl-head"><span>K 线 · EMA' + K.ema + '</span><span>' + K.stamp + '</span></div>';
-  K.charts.forEach(function(c){
-    h += '<figure class="kl">'
-      +  '<figcaption class="kl-h"><span><b>' + c.label + '</b> × ' + c.bars + '</span>'
-      +  '<span class="v">' + money(c.close) + '</span></figcaption>'
-      +  '<img src="klines/' + c.file + '?v=' + encodeURIComponent(K.stamp) + '" '
-      +  'width="340" height="168" alt="' + c.label + ' K 线叠加 EMA' + K.ema + '">'
-      +  '<div class="kl-s"><span>EMA' + K.ema + ' <i>' + money(c.ema20) + '</i></span>'
-      +  '<span>偏离 ' + dev(c) + '</span></div>'
-      +  '</figure>';
-  });
-  box.innerHTML = h;
-})();
-</script>
+<script src="klines/klines-live.js"></script>
 
 <script>
 (function(){
